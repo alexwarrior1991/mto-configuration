@@ -763,7 +763,7 @@ Este servicio declara dos **Topic Exchange**, y son su contrato como productor:
 
 | Exchange | Qué sale por él | Quién lo escucha |
 | :--- | :--- | :--- |
-| `mto.master-data.exchange` | Los datos maestros: `mto.master-data.<entidad>.<created\|updated\|deleted>` | `mto-stock`, `mto-maintenance` y `mto-notification`, con `mto.master-data.#`; `mto-resources`, solo con `mto.master-data.track-access-point.*` |
+| `mto.master-data.exchange` | Los datos maestros: `mto.master-data.<entidad>.<created\|updated\|deleted>` | `mto-stock`, `mto-maintenance`, `mto-notification` y `mto-production`, con `mto.master-data.#`; `mto-resources`, solo con `mto.master-data.track-access-point.*` |
 | `mto.configuration.exchange` | Lo que el servicio cuenta de sí mismo: hoy `mto.configuration.job.finished` (§2.6) | `mto-notification`, con `mto.configuration.#` |
 
 - **Tipo Topic**: A diferencia de un exchange directo, este permite una distribución selectiva. Los mensajes se envían con una "Routing Key" (ej: `mto.master-data.station.created`) y el exchange los entrega a las colas cuyo "Binding Pattern" coincida.
@@ -785,6 +785,7 @@ Las colas que hoy existen las declaran sus consumidores, cada uno en su reposito
 | `mto.maintenance.master-data.queue` | `mto.master-data.#` | `mto-maintenance` |
 | `mto.notification.master-data.queue` | `mto.master-data.#` | `mto-notification` |
 | `mto.resources.master-data.queue` | `mto.master-data.track-access-point.*` | `mto-resources` |
+| `mto.production.master-data.queue` | `mto.master-data.#` | `mto-production`: de `profile`, `cantilever`, `disconnector` y `section-insulator` guarda una foto de lo que hay que construir, y de `track` solo lee el `DELETED` |
 | `mto.notification.configuration.queue` | `mto.configuration.#` | `mto-notification` |
 
 Las cuatro colas `mto.master-data.{events,cache,audit,deleted}.queue` que este servicio declaraba
