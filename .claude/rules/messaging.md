@@ -1,10 +1,11 @@
 # Mensajería: eventos de datos maestros y eventos propios
 
 - El contrato de los eventos de `mto.master-data.exchange` es de este repositorio, y lo consumen
-  `mto-stock`, `mto-maintenance`, `mto-notification` y, desde `V28` (los puntos de acceso a la vía),
-  `mto-resources`. Solo se **añaden** claves: renombrar o quitar una clave, un nombre de entidad o una
+  `mto-stock`, `mto-maintenance`, `mto-notification`, desde `V28` (los puntos de acceso a la vía),
+  `mto-resources`, y `mto-production` (el control de producción de la obra: lee `profile`, `cantilever`,
+  `disconnector`, `section-insulator` y el `DELETED` de `track`). Solo se **añaden** claves: renombrar o quitar una clave, un nombre de entidad o una
   clave de enrutado rompe a los consumidores. Cada cambio se documenta en README_MESSAGING.md (§2.4,
-  con su aviso al principio del fichero) y se avisa a los cuatro.
+  con su aviso al principio del fichero) y se avisa a los cinco.
 - El sobre (`AsynchronousMessage`) lleva, además de las siete claves originales, `actor`
   (`{id, username, kind}`, con `kind` `PERSON`/`SERVICE`/`SYSTEM`) y `correlationId`. Los pone
   `AsynchronousMessageFactory` leyendo `MessageContextResolver` (el `SecurityContext` y el MDC) en
