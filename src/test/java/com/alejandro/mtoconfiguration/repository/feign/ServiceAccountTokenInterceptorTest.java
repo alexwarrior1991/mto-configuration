@@ -1,5 +1,7 @@
 package com.alejandro.mtoconfiguration.repository.feign;
 
+import com.alejandro.mtoconfiguration.configuration.security.KeycloakHttpProperties;
+import com.alejandro.mtoconfiguration.repository.feign.config.FeignSecurityConfiguration;
 import com.alejandro.mtoconfiguration.repository.feign.config.ServiceAccountTokenException;
 import com.alejandro.mtoconfiguration.repository.feign.config.ServiceAccountTokenInterceptor;
 import com.sun.net.httpserver.HttpExchange;
@@ -11,24 +13,27 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.security.oauth2.client.AuthorizedClientServiceOAuth2AuthorizedClientManager;
 import org.springframework.security.oauth2.client.InMemoryOAuth2AuthorizedClientService;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientManager;
-import org.springframework.security.oauth2.client.OAuth2AuthorizedClientProviderBuilder;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.client.registration.InMemoryClientRegistrationRepository;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
+import org.springframework.security.oauth2.core.OAuth2AuthorizationException;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 /**
  * Ejercita la cadena entera de una llamada saliente —cliente Feign, interceptor, gestor de clientes
@@ -136,6 +141,56 @@ class ServiceAccountTokenInterceptorTest {
         assertThat(autorizacionRecibida).isNull();
     }
 
+    /**
+     * Un Keycloak que acepta la conexión y no contesta al pedir el token. El cliente de token por
+     * defecto de Spring Security no tiene plazo: la llamada saliente, y quien la hacía, esperaba para
+     * siempre. Con {@code app.keycloak.http.token-read-timeout} falla dentro de su plazo, y como lo
+     * que es: no se pudo pedir el token.
+     */
+    @Test
+    @DisplayName("un endpoint de token que no contesta falla dentro de su plazo, sin colgar la llamada")
+    void unEndpointDeTokenQueNoContestaFallaDentroDeSuPlazo() throws Exception {
+        try (ServerSocket mudo = new ServerSocket(0, 50, InetAddress.getLoopbackAddress())) {
+            ServicioRemoto cliente = clienteCon(gestorDeTokensCon(
+                    "http://127.0.0.1:" + mudo.getLocalPort() + "/token", Duration.ofMillis(300)));
+
+            assertTimeoutPreemptively(Duration.ofSeconds(5),
+                    () -> assertThatThrownBy(() -> cliente.obtener(1))
+                            .isInstanceOf(ServiceAccountTokenException.class)
+                            .hasCauseInstanceOf(OAuth2AuthorizationException.class),
+                    "La petición de token sigue sin plazo");
+
+            assertThat(autorizacionRecibida).isNull();
+        }
+    }
+
+    /**
+     * {@code setRestClient} sustituye el cliente de token entero. Sin el manejador de errores de
+     * OAuth2 y sus conversores, el rechazo de Keycloak dejaría de decir por qué.
+     */
+    @Test
+    @DisplayName("el cliente de token con plazo sigue leyendo el error de OAuth2 de Keycloak")
+    void elClienteDeTokenConPlazoSigueLeyendoElErrorDeOAuth2() {
+        servidor.createContext("/token-deshabilitado", intercambio -> responder(intercambio, 400, """
+                {"error":"unauthorized_client","error_description":"Client not enabled to retrieve service account"}"""));
+        servidor.createContext("/token-rechazado", intercambio -> responder(intercambio, 401, """
+                {"error":"invalid_client","error_description":"Invalid client or Invalid client credentials"}"""));
+
+        // Un 400 con el error de OAuth2 lo lee OAuth2ErrorResponseErrorHandler: llega su código.
+        assertThatThrownBy(() -> clienteCon(gestorDeTokensCon(urlBase + "/token-deshabilitado")).obtener(1))
+                .isInstanceOf(ServiceAccountTokenException.class)
+                .cause()
+                .isInstanceOfSatisfying(OAuth2AuthorizationException.class,
+                        e -> assertThat(e.getError().getErrorCode()).isEqualTo("unauthorized_client"));
+
+        // Un 401 llega con su cuerpo (con HttpURLConnection se perdía): el motivo sigue a la vista.
+        assertThatThrownBy(() -> clienteCon(gestorDeTokensCon(urlBase + "/token-rechazado")).obtener(1))
+                .isInstanceOf(ServiceAccountTokenException.class)
+                .cause()
+                .isInstanceOfSatisfying(OAuth2AuthorizationException.class,
+                        e -> assertThat(e.getError().getDescription()).contains("401").contains("invalid_client"));
+    }
+
     private ServicioRemoto clienteCon(OAuth2AuthorizedClientManager gestor) {
         return Feign.builder()
                 .requestInterceptor(new ServiceAccountTokenInterceptor(gestor, REGISTRATION_ID))
@@ -147,6 +202,11 @@ class ServiceAccountTokenInterceptorTest {
     }
 
     private OAuth2AuthorizedClientManager gestorDeTokensCon(String tokenUri) {
+        return gestorDeTokensCon(tokenUri, Duration.ofSeconds(5));
+    }
+
+    /** El gestor tal como lo monta la aplicación ({@link FeignSecurityConfiguration}), con estos plazos. */
+    private OAuth2AuthorizedClientManager gestorDeTokensCon(String tokenUri, Duration plazo) {
         ClientRegistration registro = ClientRegistration.withRegistrationId(REGISTRATION_ID)
                 .tokenUri(tokenUri)
                 .clientId("mto-configuration-svc")
@@ -157,15 +217,9 @@ class ServiceAccountTokenInterceptorTest {
 
         ClientRegistrationRepository registros = new InMemoryClientRegistrationRepository(registro);
 
-        AuthorizedClientServiceOAuth2AuthorizedClientManager gestor =
-                new AuthorizedClientServiceOAuth2AuthorizedClientManager(
-                        registros, new InMemoryOAuth2AuthorizedClientService(registros));
-
-        gestor.setAuthorizedClientProvider(OAuth2AuthorizedClientProviderBuilder.builder()
-                .clientCredentials()
-                .build());
-
-        return gestor;
+        return new FeignSecurityConfiguration().authorizedClientManager(
+                registros, new InMemoryOAuth2AuthorizedClientService(registros),
+                new KeycloakHttpProperties(plazo, plazo, plazo, plazo));
     }
 
     private static void responder(HttpExchange intercambio, int estado, String cuerpo) throws IOException {

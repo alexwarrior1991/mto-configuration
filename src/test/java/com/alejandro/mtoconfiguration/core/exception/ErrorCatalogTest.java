@@ -35,6 +35,7 @@ class ErrorCatalogTest {
             "INT-001, 504",
             "INT-002, 502",
             "TEC-001, 500",
+            "TEC-002, 503",
             "TEC-999, 500"
     })
     @DisplayName("cada código se traduce al estado HTTP que le corresponde")
@@ -99,6 +100,7 @@ class ErrorCatalogTest {
     void reintentable() {
         assertThat(catalog.isRetryable(ErrorCodes.CONCURRENCY_CONFLICT)).isTrue();
         assertThat(catalog.isRetryable(ErrorCodes.INTEGRATION_TIMEOUT)).isTrue();
+        assertThat(catalog.isRetryable(ErrorCodes.DATABASE_UNAVAILABLE)).isTrue();
         assertThat(catalog.isRetryable(ErrorCodes.VALIDATION_REQUIRED_FIELD)).isFalse();
         assertThat(catalog.isRetryable("NO-EXISTE")).isFalse();
     }

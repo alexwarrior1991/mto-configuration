@@ -73,6 +73,13 @@ paths:
   maestro del que cuelga algo vivo es ese mismo 409 `BUS-002` (`EntityInUseException`, con su propio
   handler), con el `detail` que dice qué cuelga y cuánto y la propiedad `dependents`
   (`[{type, count}]`): las dos aplicaciones web ya leen el código. Lo fija `RestExceptionHandlerTest`.
+- Lo que no responde no es un 500. Sin conexión del pool dentro de
+  `spring.datasource.hikari.connection-timeout` (10 s, `DATABASE_POOL_CONNECTION_TIMEOUT`, por debajo
+  de los 15 s del gateway), o con la base caída (`CannotCreateTransactionException`,
+  `DataAccessResourceFailureException`): 503 `TEC-002` con `Retry-After: 1`. No poder pedir el token
+  de la cuenta de servicio (`ServiceAccountTokenException`): 502 `INT-002`. No hay `lock_timeout`
+  global: las esperas en cerrojos son intencionadas. Lo fijan `RestExceptionHandlerTest` y, el valor
+  en el pool real, `FilterOutsideTransactionIT`.
 
 ## Seguridad
 
@@ -92,6 +99,13 @@ paths:
   fija `RevisionsRouteGuardTest`, que recorre los controladores reales.
 - Una ruta nueva que consulta por `POST`, o que escribe en masa, va a `QUERY_BY_POST` o a `BULK`; si
   no, cae en la regla general de escritura. Lleva su caso en `ApiAuthorizationRulesTest`.
+- Nada espera a Keycloak sin plazo (`app.keycloak.http.*`, `KeycloakHttpProperties`,
+  `KeycloakHttpClients`, las mismas clases que los hermanos): el JWK Set se descarga con 2 s / 3 s y
+  no con los 30 s / 30 s del decodificador, y el token de la cuenta de servicio
+  (`FeignSecurityConfiguration`) se pide con 2 s / 5 s, cuando el cliente por defecto no tiene plazo.
+  `setRestClient` sustituye el cliente de token entero, así que lleva los dos conversores y el
+  manejador de errores de OAuth2 del de por defecto; un plazo a cero impide arrancar. Lo fijan
+  `JwtDecoderConfigurationTest` y `ServiceAccountTokenInterceptorTest`.
 - Los permisos son roles del cliente de la API; los roles de realm solo llegan como `ROLE_REALM_*`, de
   modo que un rol de realm con el nombre de un permiso no lo concede
   (`KeycloakJwtAuthenticationConverterTest`). Un permiso nuevo de `SecurityRoles` tiene que existir

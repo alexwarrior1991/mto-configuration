@@ -43,6 +43,7 @@ public class ErrorCatalog {
 
     /** Códigos cuyo estado concreto no se deduce de la familia. */
     private static final Map<String, HttpStatus> STATUS_BY_CODE = Map.of(
+            ErrorCodes.DATABASE_UNAVAILABLE, HttpStatus.SERVICE_UNAVAILABLE,
             ErrorCodes.UNAUTHORIZED, HttpStatus.UNAUTHORIZED,
             ErrorCodes.INVALID_CREDENTIALS, HttpStatus.UNAUTHORIZED,
             ErrorCodes.DUPLICATED_RESOURCE, HttpStatus.CONFLICT,

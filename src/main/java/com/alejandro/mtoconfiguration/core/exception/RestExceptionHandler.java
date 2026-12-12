@@ -10,6 +10,8 @@ import jakarta.persistence.EntityNotFoundException;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
+import com.alejandro.mtoconfiguration.repository.feign.config.ServiceAccountTokenException;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -25,6 +27,7 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.TransactionSystemException;
 import org.springframework.validation.FieldError;
 import org.springframework.validation.ObjectError;
@@ -251,6 +254,38 @@ public class RestExceptionHandler extends ResponseEntityExceptionHandler {
         return catalog.find(code).isPresent()
                 ? respond(problems.fromCode(code, e.getMessage(), uriOf(request)))
                 : respond(problems.fromCode(ErrorCodes.BUSINESS_RULE_VIOLATION, e.getMessage(), uriOf(request)));
+    }
+
+    // --- Infraestructura que no responde ---
+
+    /**
+     * 503 {@code TEC-002} con {@code Retry-After}: el pool no dio una conexión a tiempo
+     * ({@code spring.datasource.hikari.connection-timeout}, por debajo del read-timeout del gateway)
+     * o la base no responde. Es transitorio, y el cliente lo ve en vez del 504 del gateway con la
+     * petición todavía esperando detrás. Antes caía en el cajón de sastre: 500 {@code TEC-999}.
+     */
+    @ExceptionHandler({CannotCreateTransactionException.class, DataAccessResourceFailureException.class})
+    public ResponseEntity<ProblemDetail> handleDatabaseUnavailable(Exception e, HttpServletRequest request) {
+        log.warn("Base de datos no disponible en {}: {}", uriOf(request), e.toString());
+
+        ProblemDetail problem = problems.fromCode(ErrorCodes.DATABASE_UNAVAILABLE, uriOf(request));
+
+        return ResponseEntity.status(problem.getStatus())
+                .header(HttpHeaders.RETRY_AFTER, "1")
+                .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .body(problem);
+    }
+
+    /**
+     * No se pudo pedir el token de la cuenta de servicio para una llamada saliente (Keycloak no
+     * contesta dentro de su plazo, o rechaza al cliente): 502 {@code INT-002}, no un 500.
+     */
+    @ExceptionHandler(ServiceAccountTokenException.class)
+    public ResponseEntity<ProblemDetail> handleServiceAccountToken(ServiceAccountTokenException e, HttpServletRequest request) {
+        log.warn("Sin token de la cuenta de servicio en {}: {}", uriOf(request), String.valueOf(e.getCause()));
+
+        return respond(problems.fromCode(ErrorCodes.INTEGRATION_ERROR,
+                catalog.resolveMessage(ErrorCodes.INTEGRATION_ERROR, List.of("Keycloak")), uriOf(request)));
     }
 
     // --- Cajón de sastre ---

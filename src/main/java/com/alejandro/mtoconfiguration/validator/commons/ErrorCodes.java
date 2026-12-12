@@ -28,6 +28,8 @@ public final class ErrorCodes {
 
     // --- TÉCNICOS / INFRA ---
     public static final String DATABASE_ERROR       = "TEC-001";
+    /** La base no dio una conexión a tiempo, o no responde: transitorio, 503 con {@code Retry-After}. */
+    public static final String DATABASE_UNAVAILABLE = "TEC-002";
     public static final String UNEXPECTED_ERROR     = "TEC-999";
 
     // --- INTEGRACIÓN ---

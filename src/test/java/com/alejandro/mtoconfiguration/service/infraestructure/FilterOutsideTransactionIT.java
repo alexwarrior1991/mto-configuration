@@ -15,6 +15,7 @@ import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.filter.Se
 import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.filter.TrackFilter;
 import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.filter.TrackAccessPointFilter;
 import com.alejandro.mtoconfiguration.support.PostgresTestDatabase;
+import com.zaxxer.hikari.HikariDataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -28,6 +29,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
+import javax.sql.DataSource;
 import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.List;
@@ -77,6 +79,8 @@ class FilterOutsideTransactionIT {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+    @Autowired
+    private DataSource dataSource;
     @Autowired
     private TrackService trackService;
     @Autowired
@@ -157,6 +161,19 @@ class FilterOutsideTransactionIT {
         jdbcTemplate.update("delete from track where id = ?", TRACK);
         jdbcTemplate.update("delete from station where id = ?", STATION);
         jdbcTemplate.update("delete from execution_package where id = ?", PACKAGE);
+    }
+
+    /**
+     * Lo que una peticion espera una conexion del pool queda por debajo de los 15 s del gateway (el
+     * valor por defecto de Hikari son 30 s): pasado, 503 {@code TEC-002} y no una peticion que sigue
+     * esperando, y escribiendo, cuando el gateway ya ha respondido por ella.
+     */
+    @Test
+    @DisplayName("una peticion espera una conexion del pool menos de lo que el gateway espera por ella")
+    void unaPeticionEsperaUnaConexionMenosQueElGateway() throws Exception {
+        HikariDataSource pool = dataSource.unwrap(HikariDataSource.class);
+
+        assertThat(pool.getConnectionTimeout()).isEqualTo(10_000);
     }
 
     @Test
