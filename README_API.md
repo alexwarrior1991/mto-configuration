@@ -1140,8 +1140,8 @@ validación no, hasta que cambies el cuerpo.
 | `409` | `BUS-002` | un valor único repetido (el `code` de un catálogo, el nombre de un maestro dentro de su padre: una estación o una vía en su paquete, un punto de acceso en su vía, un aislador en su estación, un seccionador en su paquete), o al borrar, una fila que otro registro usa: una entrada de catálogo en uso, o un maestro del que cuelga algo vivo (§1), que trae en `detail` y en `dependents` qué cuelga y cuánto |
 | `429` | — | sin hueco para el trabajo |
 | `500` | `TEC-999` | error inesperado; el `traceId` es lo que hay que dar en la incidencia |
-| `503` | `TEC-002` | la base de datos no ha dado una conexión a tiempo (10 s) o no responde; lleva `Retry-After` y `retryable: true`, y no se ha escrito nada |
-| `503` / `504` | — (del gateway) | el servicio no está (503, con `Retry-After`: la petición no llegó a salir) o no ha contestado en 15 s (504, sin `Retry-After`: **no se sabe si la operación se hizo**; compruébalo antes de repetirla) |
+| `503` | `TEC-002` | la base de datos no ha dado una conexión a tiempo (10 s) o no responde; lleva `Retry-After` y `retryable: true`. Normalmente no se ha escrito nada; si la petición ya había empezado a escribir (la conexión se pierde en el `COMMIT`, o falla una segunda transacción cuando la primera ya confirmó), compruébalo antes de repetirla |
+| `502` / `503` / `504` | — (del gateway) | el servicio no está (503, con `Retry-After`: la petición no llegó a salir), no ha contestado en 15 s (504) o ha cortado la conexión sin contestar (502); el 504 y el 502 van sin `Retry-After`: **no se sabe si la operación se hizo**; compruébalo antes de repetirla |
 
 La ruta del campo en `errors[].field` es **navegable desde la raíz del cuerpo**: `cantilevers[1].cwHeight`
 en un objeto, `[0].name` en un endpoint de lote.
