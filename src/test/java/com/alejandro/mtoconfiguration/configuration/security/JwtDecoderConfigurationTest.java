@@ -6,11 +6,18 @@ import org.springframework.boot.security.oauth2.server.resource.autoconfigure.OA
 import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtException;
 
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.Base64;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 /**
  * Dos cosas que solo se rompen en despliegue: que el decodificador vaya a la red al construirse
@@ -52,9 +59,47 @@ class JwtDecoderConfigurationTest {
         // Puerto 1: nada escucha ahí. Si hubiera descubrimiento, esto fallaría o se colgaría.
         properties.getJwt().setIssuerUri("http://127.0.0.1:1/realms/mto");
 
-        JwtDecoder decoder = configuracion(true).jwtDecoder(properties);
+        JwtDecoder decoder = configuracion(true).jwtDecoder(properties, plazos(Duration.ofSeconds(2)));
 
         assertThat(decoder).isNotNull();
+    }
+
+    /**
+     * Un Keycloak que acepta la conexión y no sirve el JWK Set: el decodificador por defecto esperaba
+     * 30 s de lectura, el doble de lo que espera el gateway por la petición entera. Con
+     * {@code app.keycloak.http.jwk-set-read-timeout} el token se rechaza dentro de ese plazo.
+     */
+    @Test
+    @DisplayName("un JWK Set que no contesta rechaza el token dentro de su plazo, no a los 30 s")
+    void unJwkSetQueNoContestaRechazaElTokenDentroDeSuPlazo() throws Exception {
+        try (ServerSocket mudo = new ServerSocket(0, 50, InetAddress.getLoopbackAddress())) {
+            OAuth2ResourceServerProperties properties = new OAuth2ResourceServerProperties();
+            properties.getJwt().setIssuerUri("http://127.0.0.1:" + mudo.getLocalPort() + "/realms/mto");
+            JwtDecoder decoder = configuracion(false).jwtDecoder(properties, plazos(Duration.ofMillis(300)));
+            Base64.Encoder base64 = Base64.getUrlEncoder().withoutPadding();
+            String token = base64.encodeToString("{\"alg\":\"RS256\",\"typ\":\"JWT\",\"kid\":\"key-1\"}".getBytes(StandardCharsets.UTF_8))
+                    + "." + base64.encodeToString("{\"sub\":\"subject-1\",\"exp\":4102444800}".getBytes(StandardCharsets.UTF_8))
+                    + "." + base64.encodeToString(new byte[256]);
+
+            assertTimeoutPreemptively(Duration.ofSeconds(5),
+                    () -> assertThatThrownBy(() -> decoder.decode(token)).isInstanceOf(JwtException.class),
+                    "La descarga del JWK Set sigue esperando con los plazos por defecto");
+        }
+    }
+
+    @Test
+    @DisplayName("un plazo de Keycloak a cero o sin valor impide arrancar")
+    void unPlazoDeKeycloakACeroImpideArrancar() {
+        Duration dos = Duration.ofSeconds(2);
+
+        assertThatThrownBy(() -> new KeycloakHttpProperties(dos, Duration.ZERO, dos, dos))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new KeycloakHttpProperties(dos, dos, dos, null))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    private static KeycloakHttpProperties plazos(Duration plazo) {
+        return new KeycloakHttpProperties(plazo, plazo, plazo, plazo);
     }
 
     @Test

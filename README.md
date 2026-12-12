@@ -239,9 +239,13 @@ RabbitMQ está habilitado mediante `app.rabbitmq.enabled=true`. La configuració
 
 La aplicación usa Spring Data JPA y PostgreSQL. En `application.yaml` se define configuración de Hibernate como `default_batch_fetch_size`, mientras que la dependencia del driver PostgreSQL está declarada en `pom.xml`.
 
+Una petición espera una conexión libre del pool **10 s** como mucho (`spring.datasource.hikari.connection-timeout`, `DATABASE_POOL_CONNECTION_TIMEOUT`, en ms), por debajo de los 15 s que `mto-gateway` espera por ella: con los 30 s por defecto de Hikari, una petición encolada en el pool seguía esperando, y escribiendo, después de que el gateway hubiera respondido. Pasado el plazo, o con la base caída, la respuesta es un **503 `TEC-002`** con `Retry-After`, no un 500. No hay `lock_timeout` global, a propósito: las esperas en cerrojos (el consultivo del cupo de trabajos, las filas de una escritura) son intencionadas y cortas, y un tope global cortaría también las de los trabajos en segundo plano.
+
 ### Seguridad
 
 El proyecto incluye Spring Security y OAuth2 Resource Server para validar tokens JWT. Para las llamadas salientes, el token de la cuenta de servicio lo obtiene el cliente OAuth2 de Spring Security (`client_credentials`, registro `mto-services`) y `ServiceAccountTokenInterceptor` lo añade a cada petición de Feign; no hay clientes Feign que pidan tokens a Keycloak.
+
+Nada espera a Keycloak sin plazo (`app.keycloak.http.*`, las mismas claves que en los demás servicios). El JWK Set con el que se validan los tokens se descarga con 2 s de conexión y 3 s por lectura (`KEYCLOAK_JWK_SET_CONNECT_TIMEOUT`, `KEYCLOAK_JWK_SET_READ_TIMEOUT`) en vez de los 30 s y 30 s del decodificador por defecto; si Keycloak no lo sirve y la clave no está ya en la caché, el token se rechaza (401), porque Spring Security no ofrece una forma limpia de servir un JWK Set caducado. El token de la cuenta de servicio se pide con 2 s de conexión y 5 s para la respuesta entera (`KEYCLOAK_TOKEN_CONNECT_TIMEOUT`, `KEYCLOAK_TOKEN_READ_TIMEOUT`): el cliente de token por defecto de Spring Security no tiene plazo, y con un Keycloak que acepta la conexión y no contesta la llamada saliente se quedaba colgada. Si no se puede pedir, la llamada falla con `ServiceAccountTokenException` (502 `INT-002` si llega a la API). Un plazo a cero o negativo impide arrancar.
 
 No tiene CORS propio: todo navegador llega por `mto-gateway`, que resuelve el CORS y quita `Origin` antes de llamar a este servicio. Aquí no hay `.cors()` ni `OPTIONS` abierto, así que un *preflight* que llegara directamente pide token como cualquier otra petición (`ApiAuthorizationRulesTest`).
 

@@ -66,6 +66,14 @@ spring:
     username: ${MTO_CONFIGURATION_DATASOURCE_USERNAME:mto_configuration_user}
     password: ${MTO_CONFIGURATION_DATASOURCE_PASSWORD}
     driver-class-name: org.postgresql.Driver
+    # connection-timeout: lo que una peticion espera una conexion libre del pool. Queda por debajo
+    # del read-timeout del gateway (15 s): con el valor por defecto de Hikari (30 s), una peticion
+    # encolada en el pool seguia esperando, y escribiendo, despues de que el gateway hubiera
+    # respondido 504. Pasado el plazo es un 503 TEC-002 con Retry-After, que el cliente si ve.
+    # Sin lock_timeout global a proposito: las esperas en cerrojos (el consultivo del cupo de
+    # trabajos, las filas de una escritura) son intencionadas y cortas.
+    hikari:
+      connection-timeout: ${DATABASE_POOL_CONNECTION_TIMEOUT:10000}
 
 #  locations: Indica dónde estarán tus scripts SQL en src/main/resources/db/migration
 #  V1__init_schema.sql
@@ -188,6 +196,16 @@ spring:
 
 # Custom application-specific configuration
 app:
+  # Los plazos de las dos llamadas a Keycloak que hace Spring Security por su cuenta. El endpoint de
+  # token de la cuenta de servicio no tenia ninguno (un Keycloak que acepta y no contesta colgaba a
+  # quien llamaba); el JWK Set con el que se validan los JWT tenia 30 s + 30 s, el doble de lo que
+  # espera el gateway. Cero o negativo impide arrancar: seria no tener plazo.
+  keycloak:
+    http:
+      token-connect-timeout: ${KEYCLOAK_TOKEN_CONNECT_TIMEOUT:2s}
+      token-read-timeout: ${KEYCLOAK_TOKEN_READ_TIMEOUT:5s}
+      jwk-set-connect-timeout: ${KEYCLOAK_JWK_SET_CONNECT_TIMEOUT:2s}
+      jwk-set-read-timeout: ${KEYCLOAK_JWK_SET_READ_TIMEOUT:3s}
   # Identificador de correlacion. El gateway lo genera (o acepta el del backoffice) y lo propaga;
   # aqui se acepta si es valido y se genera si falta. Lo pone en el MDC CorrelationIdFilter.
   correlation:

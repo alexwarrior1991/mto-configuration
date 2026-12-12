@@ -21,7 +21,12 @@ import org.springframework.boot.security.oauth2.server.resource.autoconfigure.we
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
+import com.alejandro.mtoconfiguration.repository.feign.config.ServiceAccountTokenException;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.oauth2.core.OAuth2AuthorizationException;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -113,6 +118,46 @@ class RestExceptionHandlerTest {
                 .andExpect(jsonPath("$.detail").value(containsString("conflicto")))
                 .andExpect(jsonPath("$.detail").value(not(containsString("ux_pole_type_code"))))
                 .andExpect(jsonPath("$.traceId").isNotEmpty());
+    }
+
+    /**
+     * El pool no da una conexión dentro de {@code spring.datasource.hikari.connection-timeout} (10 s,
+     * por debajo de los 15 s del gateway): Spring lo dice con {@code CannotCreateTransactionException},
+     * y es transitorio. Antes era el 500 {@code TEC-999} del cajón de sastre.
+     */
+    @Test
+    @DisplayName("sin conexion del pool a tiempo es un 503 con Retry-After, no un 500")
+    void sinConexionDelPoolDevuelve503ConRetryAfter() throws Exception {
+        mockMvc.perform(get("/probe/no-connection"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(header().string("Retry-After", "1"))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(503))
+                .andExpect(jsonPath("$.code").value(ErrorCodes.DATABASE_UNAVAILABLE))
+                .andExpect(jsonPath("$.retryable").value(true))
+                .andExpect(jsonPath("$.traceId").isNotEmpty())
+                .andExpect(jsonPath("$.detail").value(not(containsString("HikariPool"))));
+    }
+
+    @Test
+    @DisplayName("la base que no responde es el mismo 503, sin contar el detalle tecnico")
+    void laBaseQueNoRespondeDevuelve503() throws Exception {
+        mockMvc.perform(get("/probe/database-down"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(header().string("Retry-After", "1"))
+                .andExpect(jsonPath("$.code").value(ErrorCodes.DATABASE_UNAVAILABLE))
+                .andExpect(jsonPath("$.detail").value(not(containsString("Connection refused"))));
+    }
+
+    @Test
+    @DisplayName("no poder pedir el token de la cuenta de servicio es un 502, no un 500")
+    void sinTokenDeLaCuentaDeServicioDevuelve502() throws Exception {
+        mockMvc.perform(get("/probe/no-service-token"))
+                .andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.code").value(ErrorCodes.INTEGRATION_ERROR))
+                .andExpect(jsonPath("$.retryable").value(true))
+                .andExpect(jsonPath("$.detail").value(containsString("Keycloak")))
+                .andExpect(jsonPath("$.detail").value(not(containsString("mto-services"))));
     }
 
     @Test
@@ -320,6 +365,26 @@ class RestExceptionHandlerTest {
         void duplicate() {
             throw new DataIntegrityViolationException("could not execute statement",
                     new RuntimeException("duplicate key value violates unique constraint \"ux_pole_type_code\""));
+        }
+
+        /** Lo que lanza Spring cuando Hikari no da una conexión a tiempo. */
+        @GetMapping("/probe/no-connection")
+        void noConnection() {
+            throw new CannotCreateTransactionException("Could not open JPA EntityManager for transaction",
+                    new java.sql.SQLTransientConnectionException(
+                            "HikariPool-1 - Connection is not available, request timed out after 10000ms"));
+        }
+
+        @GetMapping("/probe/database-down")
+        void databaseDown() {
+            throw new DataAccessResourceFailureException("Unable to acquire JDBC Connection",
+                    new java.net.ConnectException("Connection refused"));
+        }
+
+        @GetMapping("/probe/no-service-token")
+        void noServiceToken() {
+            throw new ServiceAccountTokenException("mto-services",
+                    new OAuth2AuthorizationException(new OAuth2Error("invalid_token_response")));
         }
 
         @GetMapping("/probe/illegal-argument")

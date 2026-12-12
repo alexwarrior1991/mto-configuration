@@ -46,6 +46,13 @@ services:
       KEYCLOAK_CLIENT_ID: ${KEYCLOAK_CLIENT_ID:-mto-configuration-api}
       KEYCLOAK_AUDIENCE: ${KEYCLOAK_AUDIENCE:-mto-configuration-api}
       KEYCLOAK_SERVICE_CLIENT_SECRET: ${KEYCLOAK_SERVICE_CLIENT_SECRET:?falta en .env, copiese .env.example}
+      # Plazos de pedir el token de la cuenta de servicio y de descargar el JWK Set (Keycloak).
+      KEYCLOAK_TOKEN_CONNECT_TIMEOUT: ${KEYCLOAK_TOKEN_CONNECT_TIMEOUT:-2s}
+      KEYCLOAK_TOKEN_READ_TIMEOUT: ${KEYCLOAK_TOKEN_READ_TIMEOUT:-5s}
+      KEYCLOAK_JWK_SET_CONNECT_TIMEOUT: ${KEYCLOAK_JWK_SET_CONNECT_TIMEOUT:-2s}
+      KEYCLOAK_JWK_SET_READ_TIMEOUT: ${KEYCLOAK_JWK_SET_READ_TIMEOUT:-3s}
+      # Esperar una conexion libre del pool (ms); pasado, 503 TEC-002.
+      DATABASE_POOL_CONNECTION_TIMEOUT: ${DATABASE_POOL_CONNECTION_TIMEOUT:-10000}
 
       JAVA_OPTS: ${JAVA_OPTS:-}
 

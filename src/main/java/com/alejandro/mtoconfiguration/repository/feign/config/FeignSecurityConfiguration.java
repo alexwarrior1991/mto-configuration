@@ -1,13 +1,15 @@
 package com.alejandro.mtoconfiguration.repository.feign.config;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import com.alejandro.mtoconfiguration.configuration.security.KeycloakHttpClients;
+import com.alejandro.mtoconfiguration.configuration.security.KeycloakHttpProperties;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.cloud.openfeign.EnableFeignClients;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.oauth2.client.AuthorizedClientServiceOAuth2AuthorizedClientManager;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientManager;
-import org.springframework.security.oauth2.client.OAuth2AuthorizedClientProviderBuilder;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientService;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 
@@ -41,6 +43,7 @@ import org.springframework.security.oauth2.client.registration.ClientRegistratio
  */
 @Configuration
 @EnableFeignClients(basePackages = "com.alejandro.mtoconfiguration.repository.feign")
+@EnableConfigurationProperties(KeycloakHttpProperties.class)
 public class FeignSecurityConfiguration {
 
     /** Identificador del cliente de Keycloak que representa a este servicio. */
@@ -50,20 +53,25 @@ public class FeignSecurityConfiguration {
      * Se usa el manager basado en {@link OAuth2AuthorizedClientService} y no el ligado a la petición
      * HTTP: las llamadas salientes también salen de hilos de fondo —el publicador del outbox, un
      * listener de RabbitMQ— donde no hay ninguna petición en curso.
+     *
+     * <p>El token se pide con plazo ({@code app.keycloak.http.token-*}): el cliente de token por
+     * defecto de Spring Security no tiene ninguno, y con un Keycloak que acepta la conexión y no
+     * contesta la llamada saliente —y la petición o el hilo de fondo que la hacía— se quedaba
+     * esperando para siempre. Vencido, sale como {@code OAuth2AuthorizationException}, que
+     * {@link ServiceAccountTokenInterceptor} convierte en {@link ServiceAccountTokenException}.</p>
      */
     @Bean
     @ConditionalOnBean(ClientRegistrationRepository.class)
     @ConditionalOnMissingBean(OAuth2AuthorizedClientManager.class)
     public OAuth2AuthorizedClientManager authorizedClientManager(
             ClientRegistrationRepository clientRegistrations,
-            OAuth2AuthorizedClientService authorizedClients
+            OAuth2AuthorizedClientService authorizedClients,
+            KeycloakHttpProperties httpProperties
     ) {
         AuthorizedClientServiceOAuth2AuthorizedClientManager manager =
                 new AuthorizedClientServiceOAuth2AuthorizedClientManager(clientRegistrations, authorizedClients);
 
-        manager.setAuthorizedClientProvider(OAuth2AuthorizedClientProviderBuilder.builder()
-                .clientCredentials()
-                .build());
+        manager.setAuthorizedClientProvider(KeycloakHttpClients.clientCredentialsProvider(httpProperties));
 
         return manager;
     }

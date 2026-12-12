@@ -10,6 +10,7 @@ import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.oauth2.client.OAuth2AuthorizeRequest;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientManager;
+import org.springframework.security.oauth2.core.OAuth2AuthorizationException;
 
 /**
  * Pone el token de la cuenta de servicio en cada llamada saliente a otro servicio del mismo realm.
@@ -51,10 +52,18 @@ public class ServiceAccountTokenInterceptor implements RequestInterceptor {
             return;
         }
 
-        OAuth2AuthorizedClient authorizedClient = authorizedClientManager.authorize(
-                OAuth2AuthorizeRequest.withClientRegistrationId(registrationId)
-                        .principal(principal)
-                        .build());
+        OAuth2AuthorizedClient authorizedClient;
+        try {
+            authorizedClient = authorizedClientManager.authorize(
+                    OAuth2AuthorizeRequest.withClientRegistrationId(registrationId)
+                            .principal(principal)
+                            .build());
+        } catch (OAuth2AuthorizationException e) {
+            // Keycloak no contesta (el plazo del endpoint de token, la conexion rechazada) o rechaza
+            // al cliente: sale como lo que es, un fallo al pedir el token, y no como una excepcion
+            // de Spring Security que el manejador de errores no conoce (500 TEC-999).
+            throw new ServiceAccountTokenException(registrationId, e);
+        }
 
         // Antes, un fallo al obtener el token producía la cabecera literal "null null" y el error
         // aparecía como un 401 del servicio remoto. Es un fallo de autenticación local y se dice.

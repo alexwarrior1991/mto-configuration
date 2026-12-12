@@ -8,7 +8,12 @@ package com.alejandro.mtoconfiguration.repository.feign.config;
 public class ServiceAccountTokenException extends RuntimeException {
 
     public ServiceAccountTokenException(String registrationId) {
+        this(registrationId, null);
+    }
+
+    /** Con la causa: lo que dijo, o no dijo a tiempo, el endpoint de token. */
+    public ServiceAccountTokenException(String registrationId, Throwable cause) {
         super("No se pudo obtener el token de la cuenta de servicio '" + registrationId
-                + "'. Revísense las credenciales del cliente y el acceso a Keycloak.");
+                + "'. Revísense las credenciales del cliente y el acceso a Keycloak.", cause);
     }
 }

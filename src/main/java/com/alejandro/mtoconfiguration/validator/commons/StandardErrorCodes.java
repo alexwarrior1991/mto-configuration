@@ -143,6 +143,16 @@ public enum StandardErrorCodes implements ErrorCatalogEntry {
             )
     ),
 
+    DATABASE_UNAVAILABLE(
+            new ErrorCode(
+                    ErrorCodes.DATABASE_UNAVAILABLE,
+                    ErrorType.TECHNICAL,
+                    Severity.ERROR,
+                    "La base de datos no ha respondido a tiempo; inténtalo de nuevo en un momento",
+                    true
+            )
+    ),
+
     INTEGRATION_TIMEOUT(
             new ErrorCode(
                     ErrorCodes.INTEGRATION_TIMEOUT,
