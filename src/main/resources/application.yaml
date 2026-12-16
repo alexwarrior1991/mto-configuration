@@ -46,6 +46,10 @@ spring:
       # Una cache que tarda 2s en responder ya no es una cache: se baja a 1s
       # para que un Redis atascado no arrastre la latencia de cada peticion.
       timeout: ${SPRING_DATA_REDIS_TIMEOUT:1s}
+      # Lo mismo al conectar: Lettuce espera 10 s por defecto a un host que no enruta. Un plazo
+      # vencido es un fallo de conexion mas, que ResilientCacheErrorHandler degrada: la peticion se
+      # sirve desde la base y la cache se cortocircuita su ventana.
+      connect-timeout: ${SPRING_DATA_REDIS_CONNECT_TIMEOUT:1s}
       lettuce:
         pool:
           max-active: 16
@@ -128,6 +132,11 @@ spring:
     username: ${SPRING_RABBITMQ_USERNAME:guest}
     password: ${SPRING_RABBITMQ_PASSWORD}
     virtual-host: /
+    # Plazo para abrir la conexion TCP con el broker. Sin el, el cliente de RabbitMQ espera 60 s a un
+    # host que no enruta, y eso lo esperaria quien publica o el contenedor de listeners en cada
+    # reintento. El saludo AMQP de un broker que acepta y no contesta ya tiene su plazo (10 s, del
+    # cliente). Un broker caido de verdad rechaza la conexion al momento: esto no lo cambia.
+    connection-timeout: ${SPRING_RABBITMQ_CONNECTION_TIMEOUT:5s}
     # Publisher confirmation type for reliable message delivery
     publisher-confirm-type: correlated
     # Return undeliverable messages to the publisher
