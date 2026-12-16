@@ -64,7 +64,9 @@ paths:
   `ResilientCacheErrorHandler` degrada los fallos de conexión, purga una entrada ilegible y relanza lo
   demás. La invalidación respeta el mismo cortocircuito y guarda lo pendiente para la siguiente
   escritura. Los servicios no capturan excepciones de caché. Lo fijan `ResilientCacheErrorHandlerTest`
-  y `RedisCacheEvictServiceTest`.
+  y `RedisCacheEvictServiceTest`. Conectar y cada comando tienen plazo (`spring.data.redis.connect-timeout`
+  y `timeout`, 1 s; Lettuce espera 10 s y 60 s por defecto): vencido, es un fallo de conexión más, que
+  cae por ese mismo camino (`MtoConfigurationApplicationTests`).
 - Las escrituras en Redis son inmediatas: `RedisCacheConfig` construye el escritor de la caché con
   `immediateWrites()`. Spring Data Redis 4 escribe en segundo plano por defecto con Lettuce, por la
   conexión reactiva, y entonces:

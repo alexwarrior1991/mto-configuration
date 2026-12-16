@@ -179,6 +179,12 @@ spring:
 
 También existe una configuración propia bajo `cache.redis` con tiempos de vida diferenciados para elementos normales, listas, páginas, búsquedas y catálogos.
 
+Redis no se espera con los plazos por defecto de Lettuce (10 s para conectar, 60 s por comando):
+`spring.data.redis.connect-timeout` y `spring.data.redis.timeout` valen **1 s** cada uno
+(`SPRING_DATA_REDIS_CONNECT_TIMEOUT`, `SPRING_DATA_REDIS_TIMEOUT`). Un plazo vencido es un fallo de
+conexión más: `ResilientCacheErrorHandler` lo degrada, la petición se sirve desde la base de datos y
+la caché se cortocircuita su ventana (ver abajo); nunca llega como error a quien llama.
+
 Los maestros de infraestructura no se cachean con sus hijos (`BaseService.isCacheable()`: la
 invalidación es por servicio y un DTO con hijos quedaría obsoleto con cualquier escritura). La
 única excepción es el esquema de una vía (`GET /tracks/{id}/schematic`, `README_API.md` §6): va en
@@ -234,6 +240,11 @@ RabbitMQ está habilitado mediante `app.rabbitmq.enabled=true`. La configuració
   bindings y su dead letter. Ver `README_MESSAGING.md` §9.1.
 - Cada mensaje lleva `actor` (quién) y `correlationId` (la petición, o el trabajo en segundo plano
   que lo escribió). Un ejemplo por evento en `docs/messaging/examples/`.
+- La conexión con el broker se abre con un plazo de **5 s** (`spring.rabbitmq.connection-timeout`,
+  `SPRING_RABBITMQ_CONNECTION_TIMEOUT`) en vez de los 60 s del cliente de RabbitMQ: es lo que
+  esperaba el relay del outbox ante un host que no enruta. El saludo AMQP de un broker que acepta la
+  conexión y no contesta ya lo corta el cliente a los 10 s. Un broker caído rechaza la conexión al
+  momento, y el mensaje sigue en el outbox.
 
 ### Persistencia
 
