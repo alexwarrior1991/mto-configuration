@@ -251,8 +251,14 @@ class SteadyArmFetchIT {
                 .contains("count(distinct");
     }
 
+    /**
+     * Los recuentos de la busqueda. El grabador es de toda la JVM, asi que tambien apunta los de los trabajos en
+     * segundo plano (los indicadores de {@code async_job}, que otro hilo lee cuando le toca): no son de la busqueda.
+     */
     private static List<String> recuentos() {
-        return SqlStatementRecorder.statements().stream().filter(sql -> sql.contains("count(")).toList();
+        return SqlStatementRecorder.statements().stream()
+                .filter(sql -> sql.contains("count(") && !sql.contains(".async_job "))
+                .toList();
     }
 
     private static SearchRequestDTO busqueda(Map<String, Object> filtros) {
