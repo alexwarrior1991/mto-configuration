@@ -947,6 +947,10 @@ cada campo (§4 bis: alturas en metros, `stagger` y `railPoleDistance` en milím
     { "id": 50, "name": "AIS-50", "kp": "15.000", "installationType": "TRACK_CONNECTION", "enabled": true,
       "station": "ATOCHA", "track": "VIA 1", "connectedTrack": "VIA 2",
       "switches": [ { "id": 60, "code": "W31", "kp": "15.500", "turnoutDenominator": 9, "track": "VIA 1" } ] }
+  ],
+  "stationZones": [
+    { "name": "ATOCHA", "fullName": "Madrid Puerta de Atocha", "fromKp": "12.345", "toKp": "15.000" },
+    { "name": "CHAMARTIN" }
   ]
 }
 ```
@@ -960,6 +964,16 @@ la lleva en `track`; sin ella, la suya es la del esquema. El que pone dos vías 
 `connectedTrack` la otra (`V27`). Los dos salen en el esquema de la vía de su poste, no en el de esas
 otras.
 Una vía sin perfiles devuelve las listas vacías; una vía inexistente, `404 NOT-001`.
+
+`stationZones` dice **dónde está cada estación en esta vía**, para pintarla sobre el esquema. Una
+estación no tiene KP en el modelo, así que el tramo sale de lo que se sabe suyo en la vía: el KP del
+poste de cada uno de sus seccionadores (o el suyo, si no está en un poste), el de cada uno de sus
+aisladores y el de cada uno de sus puntos de acceso a la vía; `fromKp` es el menor y `toKp` el mayor
+(los dos iguales si solo hay uno). Entran las estaciones de la vía (`stations`) y las de cualquier
+cosa que esté en ella. Las que se pueden situar van primero, por `fromKp`; detrás, por su nombre, las
+que no, sin `fromKp` ni `toKp`. `fullName` (`V34`) solo viaja si la estación lo tiene. Una vía sin
+estaciones devuelve la lista vacía. Una entrada cacheada antes de esta clave no la trae: el cliente
+la lee como vacía hasta que se vacíe la caché, con la siguiente escritura o a las 6 h.
 
 Está **cacheado** en Redis (`normal:item`, clave `TrackSchematicService:getSchematic:{id}`, 6 h):
 la segunda petición de la misma vía no toca la base de datos. Cualquier escritura de

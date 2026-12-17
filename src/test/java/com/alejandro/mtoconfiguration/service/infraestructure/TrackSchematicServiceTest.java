@@ -14,6 +14,7 @@ import com.alejandro.mtoconfiguration.entity.infrastructure.SectionInsulatorSwit
 import com.alejandro.mtoconfiguration.entity.infrastructure.Station;
 import com.alejandro.mtoconfiguration.entity.infrastructure.SteadyArm;
 import com.alejandro.mtoconfiguration.entity.infrastructure.Track;
+import com.alejandro.mtoconfiguration.entity.infrastructure.TrackAccessPoint;
 import com.alejandro.mtoconfiguration.entity.lov.CantileverType;
 import com.alejandro.mtoconfiguration.entity.lov.DisconnectorFunction;
 import com.alejandro.mtoconfiguration.entity.lov.PoleType;
@@ -26,10 +27,13 @@ import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.schematic
 import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.schematic.TrackSchematicDTO.DisconnectorMark;
 import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.schematic.TrackSchematicDTO.InsulatorMark;
 import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.schematic.TrackSchematicDTO.ProfileNode;
+import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.schematic.TrackSchematicDTO.StationZone;
 import com.alejandro.mtoconfiguration.repository.jpa.infrastructure.CantileverRepository;
+import com.alejandro.mtoconfiguration.repository.jpa.infrastructure.DisconnectorRepository;
 import com.alejandro.mtoconfiguration.repository.jpa.infrastructure.ProfileRepository;
 import com.alejandro.mtoconfiguration.repository.jpa.infrastructure.ProfileRepository.ProfileSectioningCode;
 import com.alejandro.mtoconfiguration.repository.jpa.infrastructure.SectionInsulatorRepository;
+import com.alejandro.mtoconfiguration.repository.jpa.infrastructure.TrackAccessPointRepository;
 import com.alejandro.mtoconfiguration.repository.jpa.infrastructure.TrackRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -56,7 +60,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Lo que el esquema de una via saca de las cinco consultas, y como se cachea.
+ * Lo que el esquema de una via saca de las siete consultas, y como se cachea.
  *
  * <p>El orden de los perfiles es el que da el repositorio (el fisico, {@code orderInTrack}): el
  * servicio no reordena. Las ménsulas y los seccionamientos llegan en consultas aparte y se agrupan
@@ -75,6 +79,10 @@ class TrackSchematicServiceTest {
     private CantileverRepository cantileverRepository;
     @Mock
     private SectionInsulatorRepository sectionInsulatorRepository;
+    @Mock
+    private DisconnectorRepository disconnectorRepository;
+    @Mock
+    private TrackAccessPointRepository trackAccessPointRepository;
 
     private TrackSchematicService service;
 
@@ -142,7 +150,7 @@ class TrackSchematicServiceTest {
     @BeforeEach
     void setUp() {
         service = new TrackSchematicService(trackRepository, profileRepository, cantileverRepository,
-                sectionInsulatorRepository);
+                sectionInsulatorRepository, disconnectorRepository, trackAccessPointRepository);
 
         ExecutionPackage paquete = new ExecutionPackage();
         paquete.setId(100L);
@@ -198,6 +206,8 @@ class TrackSchematicServiceTest {
         when(cantileverRepository.findForSchematic(3L)).thenReturn(List.of(c21, c22));
         when(profileRepository.findSectioningCodesForSchematic(3L)).thenReturn(List.of(new Seccionamiento(1L, "S1")));
         when(sectionInsulatorRepository.findForSchematic(3L)).thenReturn(List.of(aislador));
+        when(disconnectorRepository.findWithoutPoleForSchematic(3L)).thenReturn(List.of());
+        when(trackAccessPointRepository.findWithStationForSchematic(3L)).thenReturn(List.of());
     }
 
     @Nested
@@ -364,6 +374,67 @@ class TrackSchematicServiceTest {
                     .isInstanceOf(NotFoundException.class)
                     .hasMessageContaining("99");
             verify(profileRepository, org.mockito.Mockito.never()).findForSchematic(99L);
+        }
+    }
+
+    /**
+     * Donde esta cada estacion en la via: el perfil no tiene estacion, asi que se dice por lo que si la tiene
+     * y esta en esta via (seccionadores, aisladores y accesos), del menor al mayor de sus KP.
+     */
+    @Nested
+    @DisplayName("Las estaciones situadas")
+    class Estaciones {
+
+        @Test
+        @DisplayName("cada estacion lleva su nombre completo y el tramo de KP de sus seccionadores y aisladores")
+        void tramoDeCadaEstacion() {
+            atocha.setFullName("Madrid Puerta de Atocha");
+
+            List<StationZone> zonas = service.getSchematic(3L).stationZones();
+
+            assertThat(zonas).as("ATOCHA, situada, va delante de CHAMARTIN, que no tiene nada en la via")
+                    .containsExactly(
+                            new StationZone("ATOCHA", "Madrid Puerta de Atocha", "15.000", "20.000"),
+                            new StationZone("CHAMARTIN", null, null, null));
+            assertThat(zonas).isInstanceOf(ArrayList.class);
+        }
+
+        @Test
+        @DisplayName("tambien cuentan un seccionador sin poste y un acceso a via, y una estacion que no es de la via")
+        void seccionadorSinPosteYAcceso() {
+            Station nuevos = station(14L, "NUEVOS");
+            nuevos.setFullName("Nuevos Ministerios");
+            Disconnector sinPoste = new Disconnector();
+            sinPoste.setId(70L);
+            sinPoste.setStation(atocha);
+            sinPoste.setKp(new BigDecimal("8.500"));
+            TrackAccessPoint acceso = new TrackAccessPoint();
+            acceso.setId(80L);
+            acceso.setStation(nuevos);
+            acceso.setKp(new BigDecimal("30.000"));
+            TrackAccessPoint otroAcceso = new TrackAccessPoint();
+            otroAcceso.setId(81L);
+            otroAcceso.setStation(nuevos);
+            otroAcceso.setKp(new BigDecimal("25.000"));
+            when(disconnectorRepository.findWithoutPoleForSchematic(3L)).thenReturn(List.of(sinPoste));
+            when(trackAccessPointRepository.findWithStationForSchematic(3L)).thenReturn(List.of(acceso, otroAcceso));
+
+            List<StationZone> zonas = service.getSchematic(3L).stationZones();
+
+            assertThat(zonas).containsExactly(
+                    new StationZone("ATOCHA", null, "8.500", "20.000"),
+                    new StationZone("NUEVOS", "Nuevos Ministerios", "25.000", "30.000"),
+                    new StationZone("CHAMARTIN", null, null, null));
+        }
+
+        @Test
+        @DisplayName("lo que no dice su estacion no situa ninguna, y una via sin estaciones no lleva ninguna")
+        void sinEstaciones() {
+            via1.setStations(new LinkedHashSet<>());
+            p2.disconnectorsByName().getFirst().setStation(null);
+            when(sectionInsulatorRepository.findForSchematic(3L)).thenReturn(List.of());
+
+            assertThat(service.getSchematic(3L).stationZones()).isEmpty();
         }
     }
 

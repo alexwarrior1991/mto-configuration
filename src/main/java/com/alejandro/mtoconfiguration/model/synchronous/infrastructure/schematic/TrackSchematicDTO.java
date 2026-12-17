@@ -38,7 +38,9 @@ import java.util.stream.Collectors;
  *
  * <p>Los perfiles vienen en el orden fisico de la via ({@code orderInTrack}, {@code kp}, {@code id}),
  * el mismo que {@code Track.profiles}. El perfil no tiene estacion en el modelo: las de la via van en
- * {@link #stations} y la del seccionador o del aislador, en su marca.
+ * {@link #stations} y la del seccionador o del aislador, en su marca. {@link #stationZones} dice ademas, de
+ * cada estacion, su nombre completo y entre que KP de esta via esta lo que se sabe suyo: sus seccionadores
+ * (en un poste de la via o sin poste en ella), sus aisladores y sus accesos a via ({@link StationZone}).
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record TrackSchematicDTO(
@@ -48,10 +50,12 @@ public record TrackSchematicDTO(
         String executionPackageName,
         List<String> stations,
         List<ProfileNode> profiles,
-        List<InsulatorMark> sectionInsulators
+        List<InsulatorMark> sectionInsulators,
+        List<StationZone> stationZones
 ) {
 
-    public static TrackSchematicDTO of(Track track, List<ProfileNode> profiles, List<InsulatorMark> sectionInsulators) {
+    public static TrackSchematicDTO of(Track track, List<ProfileNode> profiles, List<InsulatorMark> sectionInsulators,
+                                       List<StationZone> stationZones) {
         ExecutionPackage executionPackage = track.getExecutionPackage();
         List<String> stations = track.getStations() == null
                 ? new ArrayList<>()
@@ -67,7 +71,24 @@ public record TrackSchematicDTO(
                 executionPackage == null ? null : executionPackage.getName(),
                 stations,
                 profiles,
-                sectionInsulators);
+                sectionInsulators,
+                stationZones);
+    }
+
+    /**
+     * Una estacion de la via en el esquema: su codigo ({@code name}, el que nombran las vias y las marcas),
+     * su nombre completo y el tramo de KP de esta via en el que esta lo que se sabe suyo: el menor y el mayor
+     * KP de sus seccionadores (el del poste, o el suyo sin poste), sus aisladores y sus accesos a via. Es lo
+     * que dicen esos elementos, no un limite de la estacion, que el modelo no tiene. Sin ninguno localizado,
+     * los dos KP van a {@code null} (no viajan): la estacion se nombra pero no se situa.
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record StationZone(
+            String name,
+            String fullName,
+            String fromKp,
+            String toKp
+    ) {
     }
 
     /**

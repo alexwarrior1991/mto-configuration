@@ -97,8 +97,11 @@ class TrackControllerTest {
         var aguja = new TrackSchematicDTO.SwitchMark(60L, "W31", "15.500", 9, "VIA 1");
         var aislador = new TrackSchematicDTO.InsulatorMark(50L, "AIS-50", "15.000", "TRACK_CONNECTION", true,
                 "ATOCHA", "VIA 1", "VIA 2", new ArrayList<>(List.of(aguja)));
+        var atocha = new TrackSchematicDTO.StationZone("ATOCHA", "Madrid Puerta de Atocha", "15.000", "20.000");
+        var chamartin = new TrackSchematicDTO.StationZone("CHAMARTIN", null, null, null);
         return new TrackSchematicDTO(3L, "VIA 1", true, "EP4", new ArrayList<>(List.of("ATOCHA", "CHAMARTIN")),
-                new ArrayList<>(List.of(p1, p2)), new ArrayList<>(List.of(aislador)));
+                new ArrayList<>(List.of(p1, p2)), new ArrayList<>(List.of(aislador)),
+                new ArrayList<>(List.of(atocha, chamartin)));
     }
 
     @Nested
@@ -134,7 +137,12 @@ class TrackControllerTest {
                     .andExpect(jsonPath("$.sectionInsulators[0].name").value("AIS-50"))
                     .andExpect(jsonPath("$.sectionInsulators[0].installationType").value("TRACK_CONNECTION"))
                     .andExpect(jsonPath("$.sectionInsulators[0].connectedTrack").value("VIA 2"))
-                    .andExpect(jsonPath("$.sectionInsulators[0].switches[0].code").value("W31"));
+                    .andExpect(jsonPath("$.sectionInsulators[0].switches[0].code").value("W31"))
+                    .andExpect(jsonPath("$.stationZones[0].name").value("ATOCHA"))
+                    .andExpect(jsonPath("$.stationZones[0].fullName").value("Madrid Puerta de Atocha"))
+                    .andExpect(jsonPath("$.stationZones[0].fromKp").value("15.000"))
+                    .andExpect(jsonPath("$.stationZones[0].toKp").value("20.000"))
+                    .andExpect(jsonPath("$.stationZones[1].name").value("CHAMARTIN"));
         }
 
         @Test
@@ -149,7 +157,10 @@ class TrackControllerTest {
                     .andExpect(jsonPath("$.profiles[0].supportType").doesNotExist())
                     .andExpect(jsonPath("$.profiles[1].span").doesNotExist())
                     .andExpect(jsonPath("$.profiles[1].cantilevers").isArray())
-                    .andExpect(jsonPath("$.profiles[1].cantilevers").isEmpty());
+                    .andExpect(jsonPath("$.profiles[1].cantilevers").isEmpty())
+                    .andExpect(jsonPath("$.stationZones[1].fullName").doesNotExist())
+                    .andExpect(jsonPath("$.stationZones[1].fromKp").doesNotExist())
+                    .andExpect(jsonPath("$.stationZones[1].toKp").doesNotExist());
         }
 
         @Test
