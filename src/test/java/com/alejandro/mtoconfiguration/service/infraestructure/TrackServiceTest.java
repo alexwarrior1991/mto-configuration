@@ -87,7 +87,7 @@ class TrackServiceTest {
     }
 
     private static TrackFilter filter(Boolean enabled) {
-        return new TrackFilter(null, null, null, null, enabled);
+        return new TrackFilter(null, null, null, null, enabled, null, null, null);
     }
 
     private BooleanBuilder predicateFor(Boolean enabled) {
@@ -117,6 +117,51 @@ class TrackServiceTest {
         @DisplayName("false devuelve solo las desactivadas")
         void desactivadas() {
             assertThat(predicateFor(false).toString()).contains("track.enabled = false");
+        }
+    }
+
+    private String predicateOf(TrackFilter filter) {
+        service.getTracks(PageRequest.of(0, 20), filter);
+        ArgumentCaptor<Predicate> captor = ArgumentCaptor.forClass(Predicate.class);
+        verify(repository).findAll(captor.capture(), any(Pageable.class));
+        return String.valueOf(captor.getValue());
+    }
+
+    @Nested
+    @DisplayName("Filtros por id y por perfiles")
+    class FiltrosPorIdYPorPerfiles {
+
+        @Test
+        @DisplayName("el paquete se elige por su id: las del EP6 y ninguna mas")
+        void porPaquete() {
+            assertThat(predicateOf(new TrackFilter(null, null, null, null, null, 6L, null, null)))
+                    .contains("track.executionPackage.id = 6");
+        }
+
+        @Test
+        @DisplayName("la estacion se elige por su id: las vias que pasan por ella")
+        void porEstacion() {
+            assertThat(predicateOf(new TrackFilter(null, null, null, null, null, null, 72L, null)))
+                    .contains("track.stations").contains(".id = 72");
+        }
+
+        @Test
+        @DisplayName("con perfiles: un exists sobre sus perfiles (que el borrado no cuenta lo fija FilterOutsideTransactionIT)")
+        void conPerfiles() {
+            assertThat(predicateOf(new TrackFilter(null, null, null, null, null, null, null, true))).startsWith("exists ");
+        }
+
+        @Test
+        @DisplayName("sin perfiles: el mismo exists, negado")
+        void sinPerfiles() {
+            assertThat(predicateOf(new TrackFilter(null, null, null, null, null, null, null, false))).startsWith("!exists ");
+        }
+
+        @Test
+        @DisplayName("lo que no viene no filtra")
+        void ausenteNoFiltra() {
+            assertThat(predicateOf(new TrackFilter(null, null, null, null, null, null, null, null)))
+                    .doesNotContain("executionPackage.id").doesNotContain("stations").doesNotContain("exists");
         }
     }
 

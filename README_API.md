@@ -851,6 +851,17 @@ curl -X POST "$BASE/stations/filter?page=0&size=50&sort=fullName,asc" \
   -d '{ "executionPackageId": 6, "searchText": "tel aviv" }'
 ```
 
+En `tracks`, lo mismo por id: `executionPackageId` (las vías de ese paquete) y `stationId` (las que
+pasan por esa estación, una vez cada una). `hasProfiles` separa las que tienen algún perfil sin
+borrar (`true`) de las que no tienen ninguno (`false`): un perfil borrado no cuenta. Los tres, solo
+si vienen.
+
+```bash
+curl -X POST "$BASE/tracks/filter?page=0&size=50&sort=name,asc" \
+  -H "Content-Type: application/json" \
+  -d '{ "executionPackageId": 6, "stationId": 12, "enabled": true, "hasProfiles": true }'
+```
+
 Una referencia opcional vacía **no saca la fila de la lista**: `searchText` encuentra el aislador
 sin vía, el seccionador sin estación o el punto de acceso sin estación si casa por otra columna, y ordenar por una columna de la
 tabla asociada (`track.name`, `station.name`, `poleType.code`) deja esas filas al final en orden

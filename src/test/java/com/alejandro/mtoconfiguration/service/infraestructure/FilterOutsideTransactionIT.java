@@ -180,10 +180,30 @@ class FilterOutsideTransactionIT {
     @DisplayName("la fila de una via trae sus estaciones")
     void laFilaDeUnaViaTraeSusEstaciones() {
         Page<TrackDTO> page = trackService.getTracks(PageRequest.of(0, 10),
-                new TrackFilter("IT-FILTER-TRACK", null, null, null, null));
+                new TrackFilter("IT-FILTER-TRACK", null, null, null, null, null, null, null));
 
         assertThat(page.getContent()).singleElement()
                 .satisfies(track -> assertThat(track.getStationIds()).containsExactly(STATION));
+    }
+
+    @Test
+    @DisplayName("las vias se filtran por el id de su paquete y de su estacion, y por si tienen perfiles vivos")
+    void lasViasSeFiltranPorPaqueteEstacionYPerfiles() {
+        assertThat(trackIds(new TrackFilter("IT-FILTER-TRACK", null, null, null, null, PACKAGE, null, null))).containsExactly(TRACK);
+        assertThat(trackIds(new TrackFilter("IT-FILTER-TRACK", null, null, null, null, PACKAGE - 1000, null, null))).isEmpty();
+        assertThat(trackIds(new TrackFilter("IT-FILTER-TRACK", null, null, null, null, null, STATION, null))).containsExactly(TRACK);
+        assertThat(trackIds(new TrackFilter("IT-FILTER-TRACK", null, null, null, null, null, STATION - 1000, null))).isEmpty();
+        assertThat(trackIds(new TrackFilter("IT-FILTER-TRACK", null, null, null, null, null, null, true))).containsExactly(TRACK);
+        assertThat(trackIds(new TrackFilter("IT-FILTER-TRACK", null, null, null, null, null, null, false))).isEmpty();
+
+        // Un perfil borrado (logico) no cuenta: la via se queda sin perfiles vivos.
+        jdbcTemplate.update("update profile set deleted = true where id = ?", PROFILE);
+        assertThat(trackIds(new TrackFilter("IT-FILTER-TRACK", null, null, null, null, null, null, true))).isEmpty();
+        assertThat(trackIds(new TrackFilter("IT-FILTER-TRACK", null, null, null, null, null, null, false))).containsExactly(TRACK);
+    }
+
+    private List<Long> trackIds(TrackFilter filter) {
+        return trackService.getTracks(PageRequest.of(0, 10), filter).getContent().stream().map(TrackDTO::getId).toList();
     }
 
     @Test
