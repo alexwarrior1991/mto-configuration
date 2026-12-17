@@ -2,6 +2,7 @@ package com.alejandro.mtoconfiguration.service.infraestructure;
 
 import com.alejandro.mtoconfiguration.business.infrastructure.TrackBusiness;
 import com.alejandro.mtoconfiguration.entity.infrastructure.Cantilever;
+import com.alejandro.mtoconfiguration.entity.infrastructure.QProfile;
 import com.alejandro.mtoconfiguration.entity.infrastructure.QTrack;
 import com.alejandro.mtoconfiguration.entity.infrastructure.Track;
 import com.alejandro.mtoconfiguration.mapper.infraestructure.TrackMapper;
@@ -22,6 +23,8 @@ import com.alejandro.mtoconfiguration.utils.InfrastructureUtils;
 import com.alejandro.mtoconfiguration.utils.PermissionUtils;
 import com.alejandro.mtoconfiguration.validator.infrastructure.TrackValidator;
 import com.querydsl.core.BooleanBuilder;
+import com.querydsl.core.types.dsl.BooleanExpression;
+import com.querydsl.jpa.JPAExpressions;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import lombok.RequiredArgsConstructor;
@@ -216,6 +219,16 @@ public class TrackService extends CRUDService<TrackDTO, Track>
         // Filtro por estado: solo si viene; ausente no filtra (ver TrackFilter)
         applyCondition(builder, filter.enabled(), qEntity.enabled::eq);
 
+        // Por id: las del paquete y las que pasan por la estacion, sin el «contiene» de los nombres
+        Optional.ofNullable(filter.executionPackageId()).ifPresent(id -> builder.and(qEntity.executionPackage.id.eq(id)));
+        Optional.ofNullable(filter.stationId()).ifPresent(id -> builder.and(qEntity.stations.any().id.eq(id)));
+
+        // Con o sin perfiles vivos: un perfil borrado (logico) no cuenta
+        Optional.ofNullable(filter.hasProfiles()).ifPresent(has -> {
+            BooleanExpression withProfiles = withLiveProfiles(qEntity);
+            builder.and(has ? withProfiles : withProfiles.not());
+        });
+
         // Búsqueda general (SearchText)
         Optional.ofNullable(filter.searchText())
                 .filter(text -> !text.isBlank())
@@ -230,5 +243,16 @@ public class TrackService extends CRUDService<TrackDTO, Track>
                 });
 
         return getMapper().mapToSummaryDTOs(getRepository().findAll(builder, pageable));
+    }
+
+    /**
+     * Que la via tenga algun perfil sin borrar: un {@code exists} sobre la tabla de perfiles, no un
+     * {@code join}, para que una via con cientos de perfiles salga una vez.
+     */
+    private static BooleanExpression withLiveProfiles(QTrack track) {
+        QProfile profile = new QProfile("liveProfile");
+        return JPAExpressions.selectOne().from(profile)
+                .where(profile.track.eq(track), profile.deleted.isFalse())
+                .exists();
     }
 }

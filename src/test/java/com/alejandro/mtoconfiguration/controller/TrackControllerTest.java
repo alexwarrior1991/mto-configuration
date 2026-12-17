@@ -29,6 +29,8 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.Page;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -43,6 +45,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -171,6 +174,21 @@ class TrackControllerTest {
         mockMvc.perform(get(TRACKS + "/3"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("VIA 1"));
+    }
+
+    @Test
+    @DisplayName("el filtro de la lista lee el paquete y la estacion por su id, y si tienen perfiles")
+    void elFiltroLeeLosCamposNuevos() throws Exception {
+        when(trackService.getTracks(any(), any())).thenReturn(Page.empty());
+
+        mockMvc.perform(post(TRACKS + "/filter").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"executionPackageId\": 6, \"stationId\": 12, \"enabled\": true, \"hasProfiles\": false}"))
+                .andExpect(status().isOk());
+
+        verify(trackService).getTracks(any(), argThat(filter -> Long.valueOf(6L).equals(filter.executionPackageId())
+                && Long.valueOf(12L).equals(filter.stationId())
+                && Boolean.TRUE.equals(filter.enabled())
+                && Boolean.FALSE.equals(filter.hasProfiles())));
     }
 
     @Nested
