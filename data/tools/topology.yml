@@ -31,8 +31,8 @@ execution_packages:
     # Candidatas derivadas de los titulos de la celda A1 de cada hoja.
     # REVISAR: confirma los nombres reales y anade las que falten.
     stations:
-      - MOM
-      - PMO
+      - MOM: "Modi'n Merkaz"
+      - PMO: "Patey Modi'n"
     tracks:
       - sheet: "HR Track 1"
         name: "TRACK 1"          # REVISAR: derivado de A1
@@ -61,9 +61,9 @@ execution_packages:
     end_date: 2020-03-31          # REVISAR
     company_identification_number: "B10744258"   # REVISAR: NIF de la empresa
     stations:                     # REVISAR: estaciones del paquete
-      - DNL
-      - MSMR
-      - BMO
+      - DNL: "Tzomet Daniel"
+      - MSMR: "Mishmar"
+      - BMO: "B.Modi'n"
     tracks:
       - sheet: "HR Track 1"
         name: "TRACK 1"          # REVISAR: derivado de A1
@@ -92,8 +92,8 @@ execution_packages:
     end_date: 2021-03-31          # REVISAR
     company_identification_number: "B10744258"   # REVISAR: NIF de la empresa
     stations:
-      - ASK-D
-      - ASK
+      - ASK-D: "Ashkelon Depot"
+      - ASK: "Ashkelon Station"
     tracks:
       - sheet: "HR Track 1"
         name: "TRACK 1"          # REVISAR: derivado de A1
@@ -182,10 +182,10 @@ execution_packages:
     end_date: 2021-08-31          # REVISAR
     company_identification_number: "B10744258"   # REVISAR: NIF de la empresa
     stations:
-      - PST
-      - ASH
-      - NIZ
-      - ASK-S
+      - PST: "Pleshet"
+      - ASH: "Ashdod South"
+      - NIZ: "Nizanim"
+      - ASK-S: "Ashkelon Station Line"
     tracks:
       - sheet: "HR Track 1.1"
         name: "TRACK 1.1 Pleshet - Ashdod"          # REVISAR: derivado de A1
@@ -247,7 +247,7 @@ execution_packages:
     end_date: 2020-03-31          # REVISAR
     company_identification_number: "B10744258"   # REVISAR: NIF de la empresa
     stations:
-      - BUMA # REVISAR: estaciones del paquete
+      - BUMA: "Binyanei Hauma"  # REVISAR: estaciones del paquete
     tracks:
       - sheet: "HR Track 1"
         name: "TRACK 1"          # REVISAR: derivado de A1
@@ -276,11 +276,11 @@ execution_packages:
     # Candidatas derivadas de los titulos de la celda A1 de cada hoja.
     # REVISAR: confirma los nombres reales y anade las que falten.
     stations:
-      - ZIC
-      - BIN
-      - REM
-      - HAD
-      - KFA
+      - ZIC: "Zichron Ya'akov"
+      - BIN: "Binyamina"
+      - REM: "Tzomet Remez"
+      - HAD: "Hadera West"
+      - KFA: "Kfar Vitkin"
     tracks:
       - sheet: "HR Track 1"
         name: "TRACK 1"          # REVISAR: derivado de A1
@@ -323,9 +323,9 @@ execution_packages:
     # Candidatas derivadas de los titulos de la celda A1 de cada hoja.
     # REVISAR: confirma los nombres reales y anade las que falten.
     stations:
-      - NET
-      - BEI
-      - SFM
+      - NET: "Netanya"
+      - BEI: "Beit Yehoshua"
+      - SFM: "Shfaim"
     tracks:
       - sheet: "HR Track 1"
         name: "TRACK 1"          # REVISAR: derivado de A1
@@ -359,12 +359,12 @@ execution_packages:
     # Candidatas derivadas de los titulos de la celda A1 de cada hoja.
     # REVISAR: confirma los nombres reales y anade las que falten.
     stations:
-      - HER
-      - TBA
-      - TUN
-      - TSA
-      - THS
-      - THA
+      - HER: "Herzliya"
+      - TBA: "Tel Baruch"
+      - TUN: "Tel Aviv University"
+      - TSA: "Tel Aviv Center Savidor"
+      - THS: "Tel Aviv Hashalom"
+      - THA: "Tel Aviv Hahagana"
     tracks:
       - sheet: "HR Track 1 RIS-HER"
         name: "TRACK 1 RISHPON-HERZLIYA"          # REVISAR: derivado de A1
@@ -473,14 +473,14 @@ execution_packages:
     # Candidatas derivadas de los titulos de la celda A1 de cada hoja.
     # REVISAR: confirma los nombres reales y anade las que falten.
     stations:
-      - RMA
-      - RME
-      - HOD
-      - KFS
-      - ELI
-      - PSGL
-      - PET
-      - BBR
+      - RMA: "Ra'annana Ma'arav"
+      - RME: "Ra'annana Merkaz"
+      - HOD: "Hod Hasharon"
+      - KFS: "Kfar Saba"
+      - ELI: "Elishema"
+      - PSGL: "Rhos Ha-ayin Ma'arav"
+      - PET: "Petah Tikva Segula"
+      - BBR: "Benei Brak"
     tracks:
       - sheet: "HR Track INT NORTH (1)"
         name: "TRACK INT NORTH"          # REVISAR: derivado de A1
@@ -534,10 +534,10 @@ execution_packages:
     # Candidatas derivadas de los titulos de la celda A1 de cada hoja.
     # REVISAR: confirma los nombres reales y anade las que falten.
     stations:
-      - TSO
-      - TZG
-      - BEN
-      - TFAM
+      - TSO: "Tel Aviv South"
+      - TZG: "Tzomet Gannot"
+      - BEN: "Ben Gurion Airport"
+      - TFAM: "Teufa Maarav"
     tracks:
       - sheet: "HR Track 1TLV S."
         name: "TRACK 1 TEL AVIV SOUTH"          # REVISAR: derivado de A1
@@ -604,8 +604,8 @@ execution_packages:
     # Candidatas derivadas de los titulos de la celda A1 de cada hoja.
     # REVISAR: confirma los nombres reales y anade las que falten.
     stations:
-      - LOD_S
-      - LOD_D
+      - LOD_S: "Lod Station"
+      - LOD_D: "Lod Depot"
     tracks:
       - sheet: "HR Track 1 LOD_S"
         name: "TRACK 1 LOD_S"          # REVISAR: derivado de A1
@@ -745,14 +745,14 @@ execution_packages:
     end_date: 2027-12-31
     company_identification_number: "B10744258"
     stations:
-      - Casa da Música
-      - Campo Alegre
-      - Arrábida
-      - Candal
-      - Rotunda
-      - Devesas
-      - Soares dos Reis
-      - Santo Ovídio
+      - Casa da Música: "Casa da Música"
+      - Campo Alegre: "Campo Alegre"
+      - Arrábida: "Arrábida"
+      - Candal: "Candal"
+      - Rotunda: "Rotunda"
+      - Devesas: "Devesas"
+      - Soares dos Reis: "Soares dos Reis"
+      - Santo Ovídio: "Santo Ovídio"
     tracks:
       - sheet: "VIA 1"
         block: "VIA 1"

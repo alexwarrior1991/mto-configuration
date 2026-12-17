@@ -4,6 +4,21 @@ Este documento proporciona una guía detallada sobre la arquitectura de mensajer
 
 ---
 
+## ⚠️ El evento `station` gana `fullName`
+
+Un cambio, compatible hacia atrás para quien consume: **solo añade una clave**.
+
+- **La estación lleva su nombre completo** (`V34`): `fullName`, texto o `null`. `name` sigue siendo
+  el código (`MOM`), el que nombran las vías, los seccionadores y el maestro de perfiles; `fullName`
+  es el que enseñan las listas (`Modi'n Merkaz`). No viaja en las copias reducidas de la estación
+  dentro de otros eventos (`profile`, `track`, `disconnector`, `section-insulator`,
+  `track-access-point`), que siguen con `{id, name}`, y cambiarlo no vuelve a publicar nada de lo
+  que la copia. El detalle, en «El nombre completo de una estación», más abajo.
+
+Ningún consumidor tiene que cambiar. `mto-maintenance` ignora el evento `station`; `mto-stock`,
+`mto-resources` y `mto-production` no lo tratan; `mto-notification` lo registra y guarda su copia del
+ejemplo (`docs/messaging/examples/master-data-station-updated.json`), que se actualiza con este cambio.
+
 ## ⚠️ Quitar un hijo del `PUT` de su padre ya no se lleva su rama ni deja nada colgando
 
 Ninguna clave nueva, renombrada ni quitada, y ningún evento nuevo: **dejan de llegar `DELETED`** (§2.4).
@@ -599,6 +614,19 @@ a `null`. La API no deja uno sin estación, sin poste y sin vía propia (400 `BU
 `stationId`), así que `station`, `profile` y `track` nunca llegan los tres a `null`; uno con estación
 y sin poste sí puede llegar sin `track`. Un seccionador sin estación no sale en la copia de ningún
 `station`.
+
+#### El nombre completo de una estación
+
+El evento `station` lleva `fullName` (`V34`) detrás de `name`:
+
+| Clave | Tipo | Qué es |
+|---|---|---|
+| `name` | texto | El código de la estación (`MOM`): su clave natural en el paquete, el que nombran las vías y los seccionadores |
+| `fullName` | texto o `null` | El nombre completo (`Modi'n Merkaz`), el que enseñan las listas. Opcional: una estación dada de alta sin él llega con `null` |
+
+Solo en el evento de la propia estación: las copias reducidas (`{id, name}`) de los demás no lo llevan,
+y por eso cambiarlo no republica nada (lo que copia la estación copia su `name`). Es una columna de su
+fila, así que no añade sentencias al evento.
 
 #### El evento `track-access-point`
 

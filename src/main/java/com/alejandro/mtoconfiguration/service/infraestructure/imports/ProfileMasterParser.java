@@ -56,6 +56,11 @@ public class ProfileMasterParser {
 
     private static final String COL_EP = "EP";
     private static final String COL_NAME = "NOMBRE";
+    /**
+     * El nombre completo de la estacion (V34). Opcional: un maestro anterior no la trae, y entonces
+     * la fila lleva {@code null} y el importador deja el que hubiera.
+     */
+    private static final String COL_FULL_NAME = "NOMBRE_COMPLETO";
     private static final String COL_TRACK = "VIA";
     private static final String COL_CONNECTED_TRACK = "VIA_CONECTADA";
     /**
@@ -116,7 +121,8 @@ public class ProfileMasterParser {
         return read(workbook, STATIONS_SHEET, List.of(COL_EP, COL_NAME), (row, columns, index) -> {
             String ep = text(row, columns.get(COL_EP));
             String name = text(row, columns.get(COL_NAME));
-            return ep.isBlank() || name.isBlank() ? null : new StationMasterRow(ep, name, index + 1);
+            String fullName = columns.containsKey(COL_FULL_NAME) ? text(row, columns.get(COL_FULL_NAME)) : null;
+            return ep.isBlank() || name.isBlank() ? null : new StationMasterRow(ep, name, fullName, index + 1);
         });
     }
 

@@ -594,7 +594,7 @@ class InfrastructureUpsertServiceTest {
                     .thenReturn(Optional.empty());
             when(stationService.create(any())).thenAnswer(i -> i.getArgument(0));
 
-            service.upsertStation(new StationMasterRow("EP6", "HERZLIYA", 3), 7L, false);
+            service.upsertStation(new StationMasterRow("EP6", "HERZLIYA", null, 3), 7L, false);
 
             ArgumentCaptor<StationDTO> captor = ArgumentCaptor.forClass(StationDTO.class);
             verify(stationService).create(captor.capture());
@@ -778,7 +778,7 @@ class InfrastructureUpsertServiceTest {
                     .thenReturn(Optional.of(estacion(9L, "HERZLIYA")));
 
             var resultado = service.upsertStation(
-                    new StationMasterRow("EP6", "HERZLIYA", 3), 5L, false);
+                    new StationMasterRow("EP6", "HERZLIYA", null, 3), 5L, false);
 
             assertThat(resultado.outcome())
                     .isEqualTo(InfrastructureUpsertService.UpsertResult.Outcome.UNCHANGED);
@@ -798,10 +798,79 @@ class InfrastructureUpsertServiceTest {
             when(stationService.update(any())).thenAnswer(i -> i.getArgument(0));
 
             var resultado = service.upsertStation(
-                    new StationMasterRow("EP6", "Herzliya", 3), 5L, false);
+                    new StationMasterRow("EP6", "Herzliya", null, 3), 5L, false);
 
             assertThat(resultado.outcome())
                     .isEqualTo(InfrastructureUpsertService.UpsertResult.Outcome.UPDATED);
+        }
+
+        @Test
+        @DisplayName("el nombre completo de la hoja viaja con la estacion")
+        void elNombreCompletoViajaConLaEstacion() {
+            when(stationRepository.findByExecutionPackageIdAndNameIgnoreCase(5L, "MOM"))
+                    .thenReturn(Optional.empty());
+            when(stationService.create(any())).thenAnswer(i -> i.getArgument(0));
+
+            service.upsertStation(new StationMasterRow("EP11A", "MOM", " Modi'n Merkaz ", 3), 5L, false);
+
+            ArgumentCaptor<StationDTO> captor = ArgumentCaptor.forClass(StationDTO.class);
+            verify(stationService).create(captor.capture());
+            assertThat(captor.getValue().getName()).isEqualTo("MOM");
+            assertThat(captor.getValue().getFullName()).isEqualTo("Modi'n Merkaz");
+        }
+
+        @Test
+        @DisplayName("cambiar el nombre completo reescribe la estacion")
+        void cambiarElNombreCompletoLaReescribe() {
+            Station guardada = estacion(9L, "MOM");
+            guardada.setFullName("Modiin");
+            when(stationRepository.findByExecutionPackageIdAndNameIgnoreCase(5L, "MOM"))
+                    .thenReturn(Optional.of(guardada));
+            when(stationService.update(any())).thenAnswer(i -> i.getArgument(0));
+
+            var resultado = service.upsertStation(
+                    new StationMasterRow("EP11A", "MOM", "Modi'n Merkaz", 3), 5L, false);
+
+            assertThat(resultado.outcome())
+                    .isEqualTo(InfrastructureUpsertService.UpsertResult.Outcome.UPDATED);
+            ArgumentCaptor<StationDTO> captor = ArgumentCaptor.forClass(StationDTO.class);
+            verify(stationService).update(captor.capture());
+            assertThat(captor.getValue().getFullName()).isEqualTo("Modi'n Merkaz");
+        }
+
+        /**
+         * Un maestro anterior a V34 no trae la columna NOMBRE_COMPLETO: no dice nada del nombre
+         * completo, y reimportarlo no puede borrar el que se escribio a mano en la pantalla.
+         */
+        @Test
+        @DisplayName("un maestro sin la columna deja el nombre completo guardado")
+        void sinLaColumnaSeQuedaElGuardado() {
+            Station guardada = estacion(9L, "MOM");
+            guardada.setFullName("Modi'n Merkaz");
+            when(stationRepository.findByExecutionPackageIdAndNameIgnoreCase(5L, "MOM"))
+                    .thenReturn(Optional.of(guardada));
+
+            var resultado = service.upsertStation(new StationMasterRow("EP11A", "MOM", null, 3), 5L, false);
+
+            assertThat(resultado.outcome())
+                    .isEqualTo(InfrastructureUpsertService.UpsertResult.Outcome.UNCHANGED);
+            verify(stationService, never()).update(any());
+        }
+
+        @Test
+        @DisplayName("con la columna vacia, el nombre completo se quita")
+        void conLaColumnaVaciaSeQuita() {
+            Station guardada = estacion(9L, "MOM");
+            guardada.setFullName("Modi'n Merkaz");
+            when(stationRepository.findByExecutionPackageIdAndNameIgnoreCase(5L, "MOM"))
+                    .thenReturn(Optional.of(guardada));
+            when(stationService.update(any())).thenAnswer(i -> i.getArgument(0));
+
+            service.upsertStation(new StationMasterRow("EP11A", "MOM", "  ", 3), 5L, false);
+
+            ArgumentCaptor<StationDTO> captor = ArgumentCaptor.forClass(StationDTO.class);
+            verify(stationService).update(captor.capture());
+            assertThat(captor.getValue().getFullName()).isNull();
         }
 
         @Test

@@ -246,6 +246,34 @@ class StationMapperTest {
             assertThat(fila.getSectionInsulators()).isNull();
             assertThat(mapper.toDTO(estacionConDosVias()).getTracks()).as("el detalle sigue completo").hasSize(2);
         }
+
+        @Test
+        @DisplayName("la fila lleva el nombre completo (V34), que es lo que enseña la lista")
+        void conSuNombreCompleto() {
+            Station entity = estacionConDosVias();
+            entity.setFullName("Madrid Puerta de Atocha");
+
+            assertThat(mapper.toSummaryDTO(entity).getFullName()).isEqualTo("Madrid Puerta de Atocha");
+        }
+    }
+
+    @Nested
+    @DisplayName("Nombre completo")
+    class NombreCompleto {
+
+        @Test
+        @DisplayName("se escribe con el alta y con la modificación, y vaciarlo lo quita")
+        void seEscribeYSeVacia() {
+            StationDTO alta = dto();
+            alta.setFullName("Madrid Puerta de Atocha");
+            Station entity = mapper.toEntity(alta);
+            assertThat(entity.getFullName()).isEqualTo("Madrid Puerta de Atocha");
+
+            StationDTO cambio = dto();
+            cambio.setFullName(null);
+            mapper.updateEntityFromDTO(cambio, entity);
+            assertThat(entity.getFullName()).isNull();
+        }
     }
 
     @Nested

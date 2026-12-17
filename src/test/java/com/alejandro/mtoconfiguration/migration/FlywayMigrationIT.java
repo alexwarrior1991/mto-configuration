@@ -95,7 +95,7 @@ class FlywayMigrationIT {
                         + " where success and type = 'SQL' order by installed_rank",
                 String.class);
 
-        assertThat(versiones).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32", "33");
+        assertThat(versiones).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32", "33", "34");
     }
 
     /**
@@ -197,6 +197,22 @@ class FlywayMigrationIT {
                     String.class, SCHEMA, tabla);
 
             assertThat(columnas).as(tabla).containsAll(esperadas);
+        }
+    }
+
+    /**
+     * V34: el nombre completo de una estacion, en la tabla y en su gemela, del ancho de su nombre y
+     * anulable (es opcional). {@code ddl-auto: validate} no mira la gemela ni la longitud.
+     */
+    @Test
+    void laEstacionYSuGemelaTienenElNombreCompleto() {
+        for (String tabla : List.of("station", "station_aud")) {
+            List<String> columna = jdbc().queryForList(
+                    "select character_maximum_length || ' ' || is_nullable from information_schema.columns"
+                            + " where table_schema = ? and table_name = ? and column_name = 'full_name'",
+                    String.class, SCHEMA, tabla);
+
+            assertThat(columna).as(tabla).containsExactly("200 YES");
         }
     }
 

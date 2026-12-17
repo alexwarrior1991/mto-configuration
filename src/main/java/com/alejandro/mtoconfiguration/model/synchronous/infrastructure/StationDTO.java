@@ -11,7 +11,10 @@ import java.util.List;
 @Setter
 public class StationDTO extends BaseDTO {
 
+    /** El codigo de la estacion (MOM): su clave natural dentro del paquete. */
     private String name;
+    /** El nombre completo (Modi'n Merkaz), opcional ({@code V34}). */
+    private String fullName;
     private Long executionPackageId;
     private List<TrackDTO> tracks = new ArrayList<>();
     private List<DisconnectorDTO> disconnectors = new ArrayList<>();
