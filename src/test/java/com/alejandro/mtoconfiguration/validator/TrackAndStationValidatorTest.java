@@ -105,6 +105,20 @@ class TrackAndStationValidatorTest {
         }
 
         @Test
+        @DisplayName("el nombre completo es opcional y cabe en su columna")
+        void elNombreCompleto() {
+            StationDTO dto = ValidDtos.rootStation();
+            dto.setFullName(null);
+            assertNoErrors(stationValidator.validateBeforeSave(dto));
+
+            dto.setFullName("x".repeat(200));
+            assertNoErrors(stationValidator.validateBeforeSave(dto));
+
+            dto.setFullName("x".repeat(201));
+            assertError(stationValidator.validateBeforeSave(dto), ErrorCodes.VALIDATION_OUT_OF_RANGE, "fullName");
+        }
+
+        @Test
         @DisplayName("valida las tres colecciones que cascadean desde Station")
         void validaSusTresColecciones() {
             StationDTO dto = ValidDtos.rootStation();

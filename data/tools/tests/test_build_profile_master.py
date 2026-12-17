@@ -497,6 +497,43 @@ class EstacionesDeclaradas(unittest.TestCase):
         master = self.check([], [{"sheet": "H", "station": "NO EXISTE", "skip": "vacia"}])
         self.assertEqual(master.unknown, {})
 
+    def test_una_estacion_con_su_nombre_completo_se_declara_por_su_codigo(self):
+        master = self.check([{"MOM": "Modi'n Merkaz"}, "PMO"],
+                            [{"sheet": "H", "stations": ["MOM", "PMO"]}])
+        self.assertEqual(master.unknown, {})
+
+
+class NombreCompletoDeLasEstaciones(unittest.TestCase):
+    """V34: cada estacion del paquete puede decir su nombre completo.
+
+    La clave es el codigo (MOM), que es lo que nombran las vias y los seccionadores; el
+    valor, el nombre que ensenan las listas (Modi'n Merkaz). Escrita como texto suelto,
+    la estacion no lo tiene, que es como estaban todas antes.
+    """
+
+    def test_codigo_y_nombre_completo(self):
+        self.assertEqual(
+            bpm.declared_stations({"stations": [{"MOM": " Modi'n  Merkaz "}, "PMO", {"BMO": None}]}),
+            [("MOM", "Modi'n Merkaz"), ("PMO", None), ("BMO", None)])
+
+    def test_sin_estaciones(self):
+        self.assertEqual(bpm.declared_stations({}), [])
+        self.assertEqual(bpm.declared_stations({"stations": None}), [])
+
+    def test_el_maestro_lleva_el_nombre_completo_de_cada_estacion(self):
+        import openpyxl
+        wb = openpyxl.load_workbook(MASTER, read_only=True, data_only=True)
+        try:
+            filas = list(wb["STATIONS"].iter_rows(values_only=True))
+        finally:
+            wb.close()
+        self.assertEqual(list(filas[0]), ["EP", "NOMBRE", "NOMBRE_COMPLETO"])
+        por_codigo = {(ep, nombre): completo for ep, nombre, completo in filas[1:]}
+        self.assertEqual(por_codigo[("EP11A", "MOM")], "Modi'n Merkaz")
+        self.assertEqual(por_codigo[("EP6", "TSA")], "Tel Aviv Center Savidor")
+        # Toda estacion declarada en topology.yml dice hoy su nombre completo.
+        self.assertEqual([k for k, v in por_codigo.items() if not v], [])
+
 
 class PrimitivasCompartidas(unittest.TestCase):
     """Lo que los dos generadores tienen que entender igual."""

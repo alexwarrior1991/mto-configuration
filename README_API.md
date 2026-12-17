@@ -840,6 +840,17 @@ curl -X POST "$BASE/profiles/filter?page=0&size=20" \
 `searchText` busca a la vez en varias columnas, incluidas las de tablas asociadas (en perfiles:
 identificador, nombre de vía y nombre de estación).
 
+En `stations`, el paquete se elige por su id (`executionPackageId`, solo si viene): las del EP6 y
+ninguna más. `executionPackageName` sigue comparando con «contiene», así que `EP1` trae también las
+del EP11, el EP14 y el EP15. `searchText` mira el código (`name`), el nombre completo (`fullName`,
+`V34`), el paquete y las vías de la estación.
+
+```bash
+curl -X POST "$BASE/stations/filter?page=0&size=50&sort=fullName,asc" \
+  -H "Content-Type: application/json" \
+  -d '{ "executionPackageId": 6, "searchText": "tel aviv" }'
+```
+
 Una referencia opcional vacía **no saca la fila de la lista**: `searchText` encuentra el aislador
 sin vía, el seccionador sin estación o el punto de acceso sin estación si casa por otra columna, y ordenar por una columna de la
 tabla asociada (`track.name`, `station.name`, `poleType.code`) deja esas filas al final en orden

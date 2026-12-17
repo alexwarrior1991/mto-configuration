@@ -157,6 +157,13 @@ class ProfileMasterImportIT {
                         + "los que el maestro marca ENABLED=SI. %s", desglose(first))
                 .isEqualTo(perfilesCargables());
 
+        // V34: el nombre completo de cada estacion, tal como lo trae la hoja STATIONS.
+        comprobaciones.assertThat(jdbcTemplate.queryForList(
+                        "select name || ' = ' || full_name from station where full_name is not null",
+                        String.class))
+                .as("cada estacion del maestro con NOMBRE_COMPLETO tiene que llegar con el suyo")
+                .containsExactlyInAnyOrderElementsOf(nombresCompletos());
+
         // El fallo silencioso que tapa V12: sin las tres filas de profile_status, el codigo se
         // resuelve a null sin quejarse y el perfil entra con la clave ajena vacia.
         comprobaciones.assertThat(jdbcTemplate.queryForObject(
@@ -641,6 +648,16 @@ class ProfileMasterImportIT {
         return jdbcTemplate.queryForObject(
                 "select count(*) from (select profile_id from " + tabla
                         + " group by profile_id having count(*) > 1) varios", Integer.class);
+    }
+
+    /** {@code NOMBRE = NOMBRE_COMPLETO} de cada estacion de la hoja STATIONS que trae el suyo. */
+    private List<String> nombresCompletos() throws IOException {
+        try (InputStream in = Files.newInputStream(PROFILE_MASTER)) {
+            return parser.parseAll(in).stations().stream()
+                    .filter(row -> row.fullName() != null && !row.fullName().isBlank())
+                    .map(row -> row.name() + " = " + row.fullName())
+                    .toList();
+        }
     }
 
     private long perfilesCargables() throws IOException {

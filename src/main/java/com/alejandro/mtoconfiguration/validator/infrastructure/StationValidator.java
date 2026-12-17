@@ -18,6 +18,7 @@ public class StationValidator extends NormalEntityValidator<StationDTO> {
 
     private static final String ENTITY_NAME = "station";
     private static final String FIELD_NAME = "name";
+    private static final String FIELD_FULL_NAME = "fullName";
     private static final String FIELD_EXECUTION_PACKAGE_ID = "executionPackageId";
     private static final String FIELD_TRACKS = "tracks";
     private static final String FIELD_DISCONNECTORS = "disconnectors";
@@ -37,7 +38,10 @@ public class StationValidator extends NormalEntityValidator<StationDTO> {
         check(alerts)
                 .validateRequiredString(dto.getName(), ErrorCodes.VALIDATION_REQUIRED_FIELD, FIELD_NAME)
                 .validateLengthField(dto.getName(), NAME_MIN_LENGTH, NAME_MAX_LENGTH,
-                        ErrorCodes.VALIDATION_OUT_OF_RANGE, FIELD_NAME);
+                        ErrorCodes.VALIDATION_OUT_OF_RANGE, FIELD_NAME)
+                // Opcional (V34): sin el, la estacion sigue valiendo; con el, cabe en su columna.
+                .validateLengthField(dto.getFullName(), 0, NAME_MAX_LENGTH,
+                        ErrorCodes.VALIDATION_OUT_OF_RANGE, FIELD_FULL_NAME);
     }
 
     @Override

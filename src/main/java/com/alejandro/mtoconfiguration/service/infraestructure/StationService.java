@@ -98,17 +98,20 @@ public class StationService extends CRUDService<StationDTO, Station>
 
         applyCondition(builder, filter.name(), qEntity.name::containsIgnoreCase);
         applyCondition(builder, filter.executionPackageName(), qEntity.executionPackage.name::containsIgnoreCase);
+        Optional.ofNullable(filter.executionPackageId())
+                .ifPresent(id -> builder.and(qEntity.executionPackage.id.eq(id)));
 
         // Filtro por nombre de Track (usando .any() para colecciones)
         applyCondition(builder, filter.trackName(),
                 name -> qEntity.tracks.any().name.containsIgnoreCase(name));
 
-        // Búsqueda general (SearchText) extendida a tracks
+        // Búsqueda general (SearchText): el codigo, el nombre completo, el paquete y las vias
         Optional.ofNullable(filter.searchText())
                 .filter(text -> !text.isBlank())
                 .ifPresent(text -> {
                     BooleanBuilder searchBuilder = new BooleanBuilder();
                     searchBuilder.or(qEntity.name.containsIgnoreCase(text));
+                    searchBuilder.or(qEntity.fullName.containsIgnoreCase(text));
                     searchBuilder.or(qEntity.executionPackage.name.containsIgnoreCase(text));
                     searchBuilder.or(qEntity.tracks.any().name.containsIgnoreCase(text));
 
