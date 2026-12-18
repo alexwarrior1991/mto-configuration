@@ -104,6 +104,19 @@ public interface DisconnectorRepository extends CRUDRepository<Disconnector>,
     }
 
     /**
+     * Los seccionadores sin poste que están en una vía y dicen su estación y su KP, con la estación en la
+     * misma sentencia. Los de un poste salen con su perfil ({@code ProfileRepository.findForSchematic}); estos
+     * solo sirven al esquema de la vía ({@code TrackSchematicService}) para situar cada estación entre sus KP.
+     */
+    @Query("""
+            select d from Disconnector d
+            join fetch d.station
+            where d.profile is null and d.track.id = :trackId and d.kp is not null
+            order by d.kp asc, d.id asc
+            """)
+    List<Disconnector> findWithoutPoleForSchematic(@Param("trackId") Long trackId);
+
+    /**
      * Los nombres de los seccionadores vivos que cuelgan de un poste (V29: puede llevar varios). El
      * importador los compara con su hoja para no dejar dos con nombres distintos donde habia uno
      * renombrado.

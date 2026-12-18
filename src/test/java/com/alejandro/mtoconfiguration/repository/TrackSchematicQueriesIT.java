@@ -9,6 +9,7 @@ import com.alejandro.mtoconfiguration.entity.infrastructure.SectionInsulatorSwit
 import com.alejandro.mtoconfiguration.entity.infrastructure.Station;
 import com.alejandro.mtoconfiguration.entity.infrastructure.SteadyArm;
 import com.alejandro.mtoconfiguration.entity.infrastructure.Track;
+import com.alejandro.mtoconfiguration.entity.infrastructure.TrackAccessPoint;
 import com.alejandro.mtoconfiguration.entity.lov.CantileverType;
 import com.alejandro.mtoconfiguration.entity.lov.DisconnectorFunction;
 import com.alejandro.mtoconfiguration.entity.lov.PoleType;
@@ -16,10 +17,14 @@ import com.alejandro.mtoconfiguration.entity.lov.Sectioning;
 import com.alejandro.mtoconfiguration.entity.lov.SteadyArmType;
 import com.alejandro.mtoconfiguration.entity.lov.commons.Lov;
 import com.alejandro.mtoconfiguration.enums.infrastructure.SectionInsulatorInstallationType;
+import com.alejandro.mtoconfiguration.enums.infrastructure.TrackAccessPointKind;
+import com.alejandro.mtoconfiguration.enums.infrastructure.TrackAccessPointSide;
 import com.alejandro.mtoconfiguration.repository.jpa.infrastructure.CantileverRepository;
+import com.alejandro.mtoconfiguration.repository.jpa.infrastructure.DisconnectorRepository;
 import com.alejandro.mtoconfiguration.repository.jpa.infrastructure.ProfileRepository;
 import com.alejandro.mtoconfiguration.repository.jpa.infrastructure.ProfileRepository.ProfileSectioningCode;
 import com.alejandro.mtoconfiguration.repository.jpa.infrastructure.SectionInsulatorRepository;
+import com.alejandro.mtoconfiguration.repository.jpa.infrastructure.TrackAccessPointRepository;
 import com.alejandro.mtoconfiguration.repository.jpa.infrastructure.TrackRepository;
 import org.hibernate.Hibernate;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,13 +39,15 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Las cinco consultas del esquema de una via ({@code TrackSchematicService}) contra PostgreSQL.
+ * Las siete consultas del esquema de una via ({@code TrackSchematicService}) contra PostgreSQL.
  *
  * <p>Lo que no puede ver el test del servicio con repositorios simulados: que el orden es el
  * fisico ({@code orderInTrack} antes que {@code kp}, como en una via de dos tramos con la
  * kilometracion reiniciada), que un perfil borrado no sale, que lo a-uno viene ya cargado en la
- * misma consulta (sin eso el servicio haria un select por perfil), y que un aislador entra tanto
- * por su via como por la via con la que conecta, pero no uno ajeno.
+ * misma consulta (sin eso el servicio haria un select por perfil), que un aislador entra tanto
+ * por su via como por la via con la que conecta, pero no uno ajeno, y que los seccionadores sin
+ * poste y los accesos con los que se situan las estaciones son solo los de la via, vivos y con su
+ * estacion ya cargada.
  */
 class TrackSchematicQueriesIT extends AbstractCriteriaSearchIT {
 
@@ -52,6 +59,10 @@ class TrackSchematicQueriesIT extends AbstractCriteriaSearchIT {
     private CantileverRepository cantileverRepository;
     @Autowired
     private SectionInsulatorRepository sectionInsulatorRepository;
+    @Autowired
+    private DisconnectorRepository disconnectorRepository;
+    @Autowired
+    private TrackAccessPointRepository trackAccessPointRepository;
 
     private Long via1Id;
     private Long via2Id;
@@ -132,6 +143,18 @@ class TrackSchematicQueriesIT extends AbstractCriteriaSearchIT {
         aislador("AIS-2", "30.000", via2, via1, atocha);   // conecta con VIA 1: entra en su esquema
         aislador("AIS-3", "40.000", via2, null, atocha);   // ajeno: no entra
 
+        Station nuevos = new Station();
+        nuevos.setName("NUEVOS");
+        nuevos.setExecutionPackage(paquete);
+        em.persist(nuevos);
+        sinPoste("SEC-90", "12.500", via1, nuevos);
+        sinPoste("SEC-80", "8.250", via1, nuevos);
+        sinPoste("SEC-99", "9.000", via2, nuevos);         // de otra via: no entra
+        acceso("ACC-NUEVOS", "25.000", via1, nuevos);
+        acceso("ACC-SIN-ESTACION", "26.000", via1, null);  // sin estacion: no situa ninguna
+        acceso("ACC-VIA-2", "27.000", via2, nuevos);       // de otra via: no entra
+        TrackAccessPoint accesoBorrado = acceso("ACC-BORRADO", "28.000", via1, atocha);
+
         flushAndClear();
 
         via1Id = via1.getId();
@@ -142,7 +165,33 @@ class TrackSchematicQueriesIT extends AbstractCriteriaSearchIT {
         Profile aBorrar = em.find(Profile.class, borradoId);
         aBorrar.delete();
         em.merge(aBorrar);
+        TrackAccessPoint accesoABorrar = em.find(TrackAccessPoint.class, accesoBorrado.getId());
+        accesoABorrar.delete();
+        em.merge(accesoABorrar);
         flushAndClear();
+    }
+
+    private Disconnector sinPoste(String nombre, String kp, Track via, Station estacion) {
+        Disconnector seccionador = new Disconnector();
+        seccionador.setName(nombre);
+        seccionador.setOnLoad(false);
+        seccionador.setKp(new BigDecimal(kp));
+        seccionador.setTrack(via);
+        seccionador.setStation(estacion);
+        em.persist(seccionador);
+        return seccionador;
+    }
+
+    private TrackAccessPoint acceso(String nombre, String kp, Track via, Station estacion) {
+        TrackAccessPoint acceso = new TrackAccessPoint();
+        acceso.setName(nombre);
+        acceso.setKp(new BigDecimal(kp));
+        acceso.setKind(TrackAccessPointKind.PREPARED_ACCESS);
+        acceso.setSide(TrackAccessPointSide.LEFT);
+        acceso.setTrack(via);
+        acceso.setStation(estacion);
+        em.persist(acceso);
+        return acceso;
     }
 
     private Track via(String nombre, ExecutionPackage paquete) {
@@ -286,5 +335,31 @@ class TrackSchematicQueriesIT extends AbstractCriteriaSearchIT {
         assertThat(sectionInsulatorRepository.findForSchematic(via2Id))
                 .extracting(SectionInsulator::getName)
                 .containsExactly("AIS-1", "AIS-2", "AIS-3");
+    }
+
+    @Test
+    @DisplayName("los seccionadores sin poste de la via salen por KP con su estacion, y no los de un poste ni los de otra via")
+    void seccionadoresSinPoste() {
+        List<Disconnector> seccionadores = disconnectorRepository.findWithoutPoleForSchematic(via1Id);
+
+        assertThat(seccionadores).extracting(Disconnector::getName).containsExactly("SEC-80", "SEC-90");
+        assertThat(seccionadores).allSatisfy(seccionador -> {
+            assertThat(Hibernate.isInitialized(seccionador.getStation())).isTrue();
+            assertThat(seccionador.getStation().getName()).isEqualTo("NUEVOS");
+        });
+        assertThat(disconnectorRepository.findWithoutPoleForSchematic(via2Id))
+                .extracting(Disconnector::getName).containsExactly("SEC-99");
+    }
+
+    @Test
+    @DisplayName("los accesos de la via con estacion salen por KP con ella, sin el borrado ni los de otra via")
+    void accesosConEstacion() {
+        List<TrackAccessPoint> accesos = trackAccessPointRepository.findWithStationForSchematic(via1Id);
+
+        assertThat(accesos).singleElement().satisfies(acceso -> {
+            assertThat(acceso.getName()).isEqualTo("ACC-NUEVOS");
+            assertThat(Hibernate.isInitialized(acceso.getStation())).isTrue();
+            assertThat(acceso.getStation().getName()).isEqualTo("NUEVOS");
+        });
     }
 }
