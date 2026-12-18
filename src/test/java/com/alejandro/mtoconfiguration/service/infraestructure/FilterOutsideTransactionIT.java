@@ -238,7 +238,7 @@ class FilterOutsideTransactionIT {
     @DisplayName("un punto de acceso de la lista, de la pagina o de la busqueda trae su via y su estacion")
     void unPuntoDeAccesoTraeSuViaYSuEstacion() {
         Page<TrackAccessPointDTO> filtrada = trackAccessPointService.getTrackAccessPoints(PageRequest.of(0, 10),
-                new TrackAccessPointFilter("IT-FILTER-ACCESS", null, null, null, null, null, null, null, null));
+                new TrackAccessPointFilter("IT-FILTER-ACCESS", null, null, null, null, null, null, null, null, null));
 
         for (Page<TrackAccessPointDTO> page : List.of(filtrada,
                 trackAccessPointService.findAll(primeraPaginaPorId()),

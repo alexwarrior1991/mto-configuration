@@ -160,9 +160,11 @@ public class TrackAccessPointController extends CRUDController<TrackAccessPointD
     @PostMapping("/filter")
     @Operation(
             summary = "Filter track access points",
-            description = "Retrieves a page of track access points applying specific filters. The station "
-                    + "is optional: an access point without it is listed too, also when searching by text or "
-                    + "sorting by it."
+            description = "Retrieves a page of track access points applying specific filters "
+                    + "(executionPackageId and trackId by id). The station is optional: an access point "
+                    + "without it is listed too, also when searching by text or sorting by it. Without a "
+                    + "sort they come track by track (by its name) and by KP, which also breaks the ties "
+                    + "of a requested sort."
     )
     @ApiResponse(
             responseCode = ApiConstants.CODE_200,

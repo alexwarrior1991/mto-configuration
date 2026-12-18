@@ -5,6 +5,7 @@ import com.alejandro.mtoconfiguration.core.exception.ValidationException;
 import com.alejandro.mtoconfiguration.enums.infrastructure.TrackAccessPointKind;
 import com.alejandro.mtoconfiguration.enums.infrastructure.TrackAccessPointSide;
 import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.TrackAccessPointDTO;
+import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.filter.TrackAccessPointFilter;
 import com.alejandro.mtoconfiguration.support.PostgresTestDatabase;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -13,6 +14,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -46,6 +49,10 @@ class TrackAccessPointServiceIT {
     private static final long PACKAGE = -281L;
     private static final long STATION = -282L;
     private static final long TRACK = -283L;
+    /** Otra vía del mismo paquete, que va antes por su nombre, y la de otro paquete. */
+    private static final long TRACK_OF_THE_PACKAGE = -284L;
+    private static final long OTHER_PACKAGE = -285L;
+    private static final long TRACK_OF_OTHER_PACKAGE = -286L;
     private static final String PREFIX = "IT-TAP";
 
     @DynamicPropertySource
@@ -99,11 +106,22 @@ class TrackAccessPointServiceIT {
         jdbcTemplate.update("delete from track_access_point where name like 'IT-TAP%'");
         jdbcTemplate.update("delete from outbox_message where aggregate_type in ('track', 'station')"
                 + " and aggregate_id in (?, ?)", String.valueOf(TRACK), String.valueOf(STATION));
+        jdbcTemplate.update("delete from track where id in (?, ?)", TRACK_OF_THE_PACKAGE, TRACK_OF_OTHER_PACKAGE);
+        jdbcTemplate.update("delete from execution_package where id = ?", OTHER_PACKAGE);
         jdbcTemplate.update("delete from track_aud where id = ?", TRACK);
         jdbcTemplate.update("delete from station_aud where id = ?", STATION);
         jdbcTemplate.update("delete from track where id = ?", TRACK);
         jdbcTemplate.update("delete from station where id = ?", STATION);
         jdbcTemplate.update("delete from execution_package where id = ?", PACKAGE);
+    }
+
+    /** Un acceso sin estación en la vía y el KP dados. */
+    private static TrackAccessPointDTO acceso(String name, long track, String kp) {
+        TrackAccessPointDTO dto = acceso(name);
+        dto.setTrackId(track);
+        dto.setStationId(null);
+        dto.setKp(new BigDecimal(kp));
+        return dto;
     }
 
     private static TrackAccessPointDTO acceso(String name) {
@@ -160,6 +178,52 @@ class TrackAccessPointServiceIT {
             assertThat(values.at("/track/name").asText()).isEqualTo("IT-TAP-TRACK");
             assertThat(values.at("/track/executionPackageId").asLong()).isEqualTo(PACKAGE);
         });
+    }
+
+    @Test
+    @DisplayName("la lista de un paquete trae los accesos de sus vías y ninguno más, vía a vía y por KP")
+    void listaDeUnPaquete() {
+        jdbcTemplate.update("""
+                insert into track (id, name, status, deleted, execution_package_id, create_date,
+                        create_user, version_date, version_user, version_number)
+                values (?, 'IT-TAP-A-TRACK', true, false, ?, now(), 'test', now(), 'test', 1)
+                """, TRACK_OF_THE_PACKAGE, PACKAGE);
+        jdbcTemplate.update("""
+                insert into execution_package (id, name, enabled, deleted, initial_package,
+                        length, start_date, end_date, create_date, create_user,
+                        version_date, version_user, version_number)
+                values (?, 'IT-TAP-OTHER', true, false, false, 0, date '2020-01-01',
+                        date '2020-12-31', now(), 'test', now(), 'test', 1)
+                """, OTHER_PACKAGE);
+        jdbcTemplate.update("""
+                insert into track (id, name, status, deleted, execution_package_id, create_date,
+                        create_user, version_date, version_user, version_number)
+                values (?, 'IT-TAP-OTHER-TRACK', true, false, ?, now(), 'test', now(), 'test', 1)
+                """, TRACK_OF_OTHER_PACKAGE, OTHER_PACKAGE);
+        Long lejos = trackAccessPointService.create(acceso(PREFIX + "-LEJOS", TRACK, "300.000")).getId();
+        Long cerca = trackAccessPointService.create(acceso(PREFIX + "-CERCA", TRACK, "100.000")).getId();
+        Long enOtraVia = trackAccessPointService.create(
+                acceso(PREFIX + "-OTRA-VIA", TRACK_OF_THE_PACKAGE, "500.000")).getId();
+        Long deOtroPaquete = trackAccessPointService.create(
+                acceso(PREFIX + "-OTRO-EP", TRACK_OF_OTHER_PACKAGE, "50.000")).getId();
+
+        // Sin orden pedido: las vías por su nombre (IT-TAP-A-TRACK antes que IT-TAP-TRACK) y en cada una, por KP.
+        assertThat(accesos(PACKAGE, null, Sort.unsorted())).containsExactly(enOtraVia, cerca, lejos);
+        assertThat(accesos(PACKAGE, TRACK, Sort.unsorted())).containsExactly(cerca, lejos);
+        assertThat(accesos(OTHER_PACKAGE, null, Sort.unsorted())).containsExactly(deOtroPaquete);
+        // Con un orden pedido, manda ese.
+        assertThat(accesos(PACKAGE, null, Sort.by(Sort.Order.desc("kp")))).containsExactly(enOtraVia, lejos, cerca);
+        // Un paquete con una vía de otro no trae nada.
+        assertThat(accesos(OTHER_PACKAGE, TRACK, Sort.unsorted())).isEmpty();
+    }
+
+    /** Los ids de la lista filtrada por paquete y vía, en el orden en que salen. */
+    private List<Long> accesos(Long packageId, Long trackId, Sort sort) {
+        return trackAccessPointService.getTrackAccessPoints(PageRequest.of(0, 50, sort),
+                        new TrackAccessPointFilter(null, trackId, null, null, null, null, null, null, null, packageId))
+                .getContent().stream()
+                .map(TrackAccessPointDTO::getId)
+                .toList();
     }
 
     @Test

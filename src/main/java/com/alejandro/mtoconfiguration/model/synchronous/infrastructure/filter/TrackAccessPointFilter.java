@@ -6,6 +6,10 @@ import com.alejandro.mtoconfiguration.enums.infrastructure.TrackAccessPointSide;
 /**
  * Filtros de {@code POST /track-access-points/filter}, combinados con AND. Los textos en blanco no
  * filtran; los demás, solo si vienen ({@code null} no filtra, {@code false} sí).
+ *
+ * <p>{@code trackId} y {@code executionPackageId} eligen por id: los accesos de esa vía, y los de las
+ * vías de ese paquete, ninguno más (por el nombre sería "contiene", y el EP1 traería los del EP11),
+ * como en perfiles, estaciones y vías.
  */
 public record TrackAccessPointFilter(
         String name,
@@ -18,7 +22,9 @@ public record TrackAccessPointFilter(
         Boolean roadRailAccess,
         /** El nombre, la vía o la estación contienen el texto. */
         String searchText,
-        Boolean enabled
+        Boolean enabled,
+        /** Los de las vías de ese paquete, por su id. */
+        Long executionPackageId
 ) {
     public TrackAccessPointFilter {
         if (name == null) name = "";

@@ -911,6 +911,17 @@ curl -X POST "$BASE/tracks/filter?page=0&size=50&sort=name,asc" \
   -d '{ "executionPackageId": 6, "stationId": 12, "enabled": true, "hasProfiles": true }'
 ```
 
+En `track-access-points`, también por id: `executionPackageId` (los accesos de las vías de ese
+paquete) y `trackId` (los de esa vía), solo si vienen. **Sin `sort`, salen vía a vía y por KP** (la
+vía por su nombre, y por su id si dos se llaman igual; dentro de ella, `kp` e `id`), y con un `sort`
+pedido ese mismo orden desempata detrás. Hasta ahora, sin `sort` salían en el que diera la base.
+
+```bash
+curl -X POST "$BASE/track-access-points/filter?page=0&size=50" \
+  -H "Content-Type: application/json" \
+  -d '{ "executionPackageId": 6, "trackId": 3 }'
+```
+
 Una referencia opcional vacía **no saca la fila de la lista**: `searchText` encuentra el aislador
 sin vía, el seccionador sin estación o el punto de acceso sin estación si casa por otra columna, y ordenar por una columna de la
 tabla asociada (`track.name`, `station.name`, `poleType.code`) deja esas filas al final en orden
