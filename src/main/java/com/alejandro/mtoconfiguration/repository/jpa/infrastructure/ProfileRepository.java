@@ -178,20 +178,6 @@ public interface ProfileRepository extends CRUDRepository<Profile>,
     Optional<Profile> findByIdForMessaging(@Param("id") Long id);
 
     /**
-     * Los perfiles de una via para su esquema ({@code TrackSchematicService}), en el <b>orden
-     * fisico</b> de {@code Track.profiles} ({@code orderInTrack, kp, id}; README_API.md §4), no
-     * en el de las ventanas por KP.
-     *
-     * <p>Trae en la misma consulta lo que el dibujo lee: las tres LOV que enseña y los seccionadores
-     * del poste (V29: casi siempre uno, a veces dos) con su estacion, su funcion, la via que maniobra
-     * si no es la del poste y la via con la que pone la suya en paralelo (V27). Sin el {@code fetch}
-     * de {@code disconnectors} se pagaria un select por perfil, 600 en la via mas larga; un poste con
-     * dos repite su fila, y Hibernate devuelve el perfil una vez. Las
-     * ménsulas y los seccionamientos van en consultas aparte
-     * ({@code CantileverRepository.findForSchematic}, {@link #findSectioningCodesForSchematic})
-     * para no multiplicar filas con dos colecciones.
-     */
-    /**
      * Los perfiles vivos de una via, para volver a publicarlos cuando cambia lo que su evento copia
      * de ella ({@code CopiedDataRepublisher}). Solo los ids: se cargan despues por lotes.
      */
@@ -224,6 +210,20 @@ public interface ProfileRepository extends CRUDRepository<Profile>,
     @Query("select p from Profile p where p.id in :ids order by p.id asc")
     List<Profile> findAllByIdForMessaging(@Param("ids") Collection<Long> ids);
 
+    /**
+     * Los perfiles de una via para su esquema ({@code TrackSchematicService}), en el <b>orden
+     * fisico</b> de {@code Track.profiles} ({@code orderInTrack, kp, id}; README_API.md §4), no
+     * en el de las ventanas por KP.
+     *
+     * <p>Trae en la misma consulta lo que el dibujo lee: las tres LOV que enseña y los seccionadores
+     * del poste (V29: casi siempre uno, a veces dos) con su estacion, su funcion, la via que maniobra
+     * si no es la del poste y la via con la que pone la suya en paralelo (V27). Sin el {@code fetch}
+     * de {@code disconnectors} se pagaria un select por perfil, 600 en la via mas larga; un poste con
+     * dos repite su fila, y Hibernate devuelve el perfil una vez. Las
+     * ménsulas y los seccionamientos van en consultas aparte
+     * ({@code CantileverRepository.findForSchematic}, {@link #findSectioningCodesForSchematic})
+     * para no multiplicar filas con dos colecciones.
+     */
     @Query("""
             select p from Profile p
             left join fetch p.poleType
@@ -250,6 +250,29 @@ public interface ProfileRepository extends CRUDRepository<Profile>,
             order by p.id asc, s.code asc
             """)
     List<ProfileSectioningCode> findSectioningCodesForSchematic(@Param("trackId") Long trackId);
+
+    /**
+     * Los perfiles de una via en su <b>orden fisico</b>, el de {@link #findForSchematic} y de
+     * {@code Track.profiles} ({@code orderInTrack} con los nulos al final, {@code kp}, {@code id}),
+     * solo con lo que nombra a cada uno: de aqui salen el puesto y los vecinos de la ficha de un
+     * perfil ({@code ProfileService.getSheet}).
+     */
+    @Query("""
+            select p.id as id, p.profileId as profileId, p.kp as kp
+            from Profile p
+            where p.track.id = :trackId
+            order by p.orderInTrack asc, p.kp asc, p.id asc
+            """)
+    List<ProfileInTrack> findSequenceOfTrack(@Param("trackId") Long trackId);
+
+    /** Proyeccion de {@link #findSequenceOfTrack(Long)}. */
+    interface ProfileInTrack {
+        Long getId();
+
+        String getProfileId();
+
+        BigDecimal getKp();
+    }
 
     /** Proyeccion de {@link #findSectioningCodesForSchematic(Long)}. */
     interface ProfileSectioningCode {

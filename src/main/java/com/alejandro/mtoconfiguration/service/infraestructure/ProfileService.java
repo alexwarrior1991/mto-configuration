@@ -5,6 +5,7 @@ import com.alejandro.mtoconfiguration.entity.infrastructure.Profile;
 import com.alejandro.mtoconfiguration.entity.infrastructure.QProfile;
 import com.alejandro.mtoconfiguration.mapper.infraestructure.ProfileMapper;
 import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.ProfileDTO;
+import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.ProfileSheetDTO;
 import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.filter.ProfileFilter;
 import com.alejandro.mtoconfiguration.repository.jpa.infrastructure.ProfileCriteriaSearchRepository;
 import com.alejandro.mtoconfiguration.repository.jpa.infrastructure.ProfileRepository;
@@ -19,6 +20,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -107,7 +109,8 @@ public class ProfileService extends CRUDService<ProfileDTO, Profile>
         applyCondition(builder, filter.profileId(), qEntity.profileId::containsIgnoreCase);
         applyCondition(builder, filter.kp(), qEntity.kp::eq);
 
-        // Filtros de navegación (Track y Station)
+        // Filtros de navegación (paquete, vía y estación)
+        applyCondition(builder, filter.executionPackageId(), qEntity.track.executionPackage.id::eq);
         applyCondition(builder, filter.trackId(), qEntity.track.id::eq);
         applyCondition(builder, filter.trackName(), qEntity.track.name::containsIgnoreCase);
         applyCondition(builder, filter.stationName(),
@@ -137,8 +140,77 @@ public class ProfileService extends CRUDService<ProfileDTO, Profile>
                     builder.and(searchBuilder);
                 });
 
-        return getRepository().findAll(builder, pageable)
+        return getRepository().findAll(builder, inPhysicalOrder(pageable))
                 .map(getMapper()::toDTO);
+    }
+
+    /**
+     * El orden de {@code /profiles/filter}: el que pida el cliente y, detras, el fisico (README_API.md
+     * §4). Sin orden pedido, la lista sale en el orden fisico de cada via; antes salia sin
+     * {@code ORDER BY}, en el que diera la base, y en la pantalla el 17-1.20 iba delante del 0-1.01.
+     *
+     * <p>Las vias van por su id, no por su nombre: el id es la columna del propio perfil y no une la
+     * via, que haria desaparecer de la lista un perfil sin via. Dentro de una via, {@code orderInTrack}
+     * (los nulos al final, como en {@code Track.profiles}), {@code kp} y {@code id}: el KP solo no
+     * basta, porque una via puede ser dos tramos con la kilometracion reiniciada. Con un orden pedido
+     * (por KP, por estado...) el fisico desempata, y sin desempate una pagina podria repetir o perder
+     * filas iguales en la columna.
+     */
+    static Pageable inPhysicalOrder(Pageable pageable) {
+        Sort requested = pageable.getSort();
+        Set<String> present = new HashSet<>();
+        requested.forEach(order -> present.add(order.getProperty()));
+        Sort sort = requested.and(Sort.by(PHYSICAL_ORDER.stream()
+                .filter(order -> !present.contains(order.getProperty()))
+                .toList()));
+        return pageable.isPaged()
+                ? PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort)
+                : Pageable.unpaged(sort);
+    }
+
+    /** El orden fisico de los perfiles, via a via. Ver {@link #inPhysicalOrder(Pageable)}. */
+    static final Sort PHYSICAL_ORDER = Sort.by(
+            Sort.Order.asc("track.id"),
+            Sort.Order.asc("orderInTrack"),
+            Sort.Order.asc("kp"),
+            Sort.Order.asc("id"));
+
+    /**
+     * La ficha de un perfil ({@code GET /profiles/{id}/sheet}): el perfil con la forma de su detalle,
+     * su puesto en el orden fisico de su via y el anterior y el siguiente, para recorrer la via perfil
+     * a perfil desde la ficha.
+     *
+     * <p>Los vecinos salen de una consulta de tres columnas sobre la via entera
+     * ({@code ProfileRepository.findSequenceOfTrack}), en el mismo orden que el esquema y que
+     * {@code Track.profiles}: seiscientas filas en la via mas larga. No se cachea: lleva el detalle del
+     * perfil, con sus hijos y sus decimales (ver {@code CacheableServicesTest}).
+     *
+     * <p>Lo que no existe, o esta borrado, es un 404 como el de {@link #getById(Long)}.
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public ProfileSheetDTO getSheet(Long id) {
+        ProfileDTO profile = getById(id);
+        if (profile.getTrackId() == null) {
+            return new ProfileSheetDTO(profile, 1, 1, null, null);
+        }
+        List<ProfileRepository.ProfileInTrack> sequence = repository.findSequenceOfTrack(profile.getTrackId());
+        int index = 0;
+        while (index < sequence.size() && !sequence.get(index).getId().equals(profile.getId())) {
+            index++;
+        }
+        if (index == sequence.size()) {
+            // Borrado entre las dos lecturas.
+            throw notFound(id);
+        }
+        return new ProfileSheetDTO(profile, index + 1, sequence.size(),
+                index > 0 ? neighbour(sequence.get(index - 1)) : null,
+                index < sequence.size() - 1 ? neighbour(sequence.get(index + 1)) : null);
+    }
+
+    private static ProfileSheetDTO.Neighbour neighbour(ProfileRepository.ProfileInTrack row) {
+        return new ProfileSheetDTO.Neighbour(row.getId(), row.getProfileId(),
+                row.getKp() == null ? null : row.getKp().toPlainString());
     }
 
     @Override

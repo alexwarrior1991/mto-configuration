@@ -205,8 +205,8 @@ curl -X POST "$BASE/profiles" \
         "kp": "10.500",
         "trackId": 3,
         "cantilevers": [
-          { "cwHeight": "5.500", "stagger": "200" },
-          { "cwHeight": "6.000", "stagger": "210" }
+          { "cwHeight": "5.500", "stagger": "-30" },
+          { "cwHeight": "6.000", "stagger": "30" }
         ]
       }'
 ```
@@ -358,9 +358,9 @@ curl -X PUT "$BASE/profiles/7" \
         "kp": "10.500",
         "trackId": 3,
         "cantilevers": [
-          { "id": 1, "cwHeight": "9.999", "stagger": "200" },
-          { "id": 2, "cwHeight": "6.000", "stagger": "210" },
-          {           "cwHeight": "7.777", "stagger": "220" }
+          { "id": 1, "cwHeight": "5.300", "stagger": "-30" },
+          { "id": 2, "cwHeight": "6.000", "stagger": "30" },
+          {           "cwHeight": "5.500", "stagger": "-35" }
         ]
       }'
 ```
@@ -477,9 +477,25 @@ opcionales**:
 | Campo | Unidad | Columna | Nota |
 |---|---|---|---|
 | `span` | metros | `NUMERIC(6,3)`, ≥ 0 | Vano **hasta el perfil siguiente**, no del perfil en sí |
-| `heightCantileverSupport` | milímetros | `NUMERIC(6,0)`, ≥ 0 | Sin decimales |
-| `poleGaugeLocation` | milímetros | `NUMERIC(6,0)`, ≥ 0 | Sin decimales |
-| `railPoleDistance` | milímetros | `NUMERIC(6,0)` | **Con signo**: indica a qué lado de la vía queda el poste |
+| `heightCantileverSupport` | milímetros | `NUMERIC(6,0)`, ≥ 0 | Altura del soporte de la ménsula sobre su base: unos 6.000 en un mástil, unos 200 en un soporte de túnel |
+| `poleGaugeLocation` | milímetros | `NUMERIC(6,0)`, ≥ 0 | Distancia horizontal del eje de la vía a la cara del poste (de 2.300 a 2.600 en plena vía) |
+| `railPoleDistance` | milímetros | `NUMERIC(6,0)` | **Con signo**: desnivel de la cabeza del carril a la base del soporte. Positivo, la base queda por debajo del carril (un mástil, de 450 a 970); negativo, por encima (un soporte de túnel o de muro, en torno a -5.000) |
+
+⚠️ `railPoleDistance` **no dice a qué lado de la vía está el poste**, y el maestro no trae ese dato
+en ninguna columna. La línea RUBI lo rellena con su «Implantação», que es otra medida (una distancia
+horizontal, de 1.500 a 6.730): sus valores no se comparan con los del resto.
+
+Las medidas de una **ménsula** (`cantilevers`), también opcionales:
+
+| Campo | Unidad | Columna | Nota |
+|---|---|---|---|
+| `cwHeight` | metros | `NUMERIC(4,3)`, ≥ 0 | Altura del hilo de contacto sobre el carril |
+| `catenaryHeight` | metros | `NUMERIC(4,3)` | Altura del sistema: del hilo de contacto al sustentador |
+| `cwElevation` | metros | `NUMERIC(4,3)` | Elevación del hilo de contacto |
+| `windDeflection` | metros | `NUMERIC(4,3)` | Desplazamiento del hilo por el viento |
+| `stagger` | **centímetros** | `NUMERIC(3,0)` | **Con signo**: descentramiento del hilo respecto al eje de la vía. Negativo hacia el poste (una ménsula atirantada, EMT-1), positivo al otro lado (una empujada, EMT-2); en el origen, ±35 lo habitual |
+| `armAngle` | grados | `NUMERIC(5,3)`, de -90 a 90 | Ángulo del brazo de atirantado, con el signo del descentramiento |
+| `steadyArm.length` | milímetros | entero, de 1 a 2.000 | Longitud del brazo de atirantado |
 
 ```jsonc
 {
@@ -840,6 +856,39 @@ curl -X POST "$BASE/profiles/filter?page=0&size=20" \
 `searchText` busca a la vez en varias columnas, incluidas las de tablas asociadas (en perfiles:
 identificador, nombre de vía y nombre de estación).
 
+En `profiles`, `executionPackageId` y `trackId` eligen por id: los perfiles de las vías de ese
+paquete y los de esa vía, ninguno más. **Sin `sort`, la lista sale en el orden físico de cada vía**
+(la vía por su id y, dentro de ella, `orderInTrack`, `kp` e `id`, como en el esquema; los perfiles
+sin `orderInTrack` al final), y con un `sort` pedido ese mismo orden desempata detrás, así que una
+página nunca repite ni pierde perfiles iguales en la columna. Hasta ahora, sin `sort` salían en el
+que diera la base.
+
+```bash
+curl -X POST "$BASE/profiles/filter?page=0&size=50" \
+  -H "Content-Type: application/json" \
+  -d '{ "executionPackageId": 6, "trackId": 3 }'
+```
+
+La **ficha** de un perfil es su detalle, su puesto en el orden físico de su vía y el perfil anterior
+y el siguiente, para recorrer la vía de uno en uno:
+
+```bash
+GET "$BASE/profiles/7/sheet"
+```
+
+```jsonc
+{
+  "profile": { "id": 7, "profileId": "17-1.20", "kp": "17525.000", "trackId": 3, /* … el detalle */ },
+  "position": 42,          // de 1 a count, en el orden físico de la vía
+  "count": 312,
+  "previous": { "id": 6, "profileId": "17-1.19", "kp": "17473.500" },
+  "next": null             // el último de la vía
+}
+```
+
+Pide `config-read`, como cualquier lectura. Un perfil que no existe o está borrado es 404 `NOT-001`,
+y uno sin vía es el único de su lista (1 de 1, sin vecinos). No se cachea.
+
 En `stations`, el paquete se elige por su id (`executionPackageId`, solo si viene): las del EP6 y
 ninguna más. `executionPackageName` sigue comparando con «contiene», así que `EP1` trae también las
 del EP11, el EP14 y el EP15. `searchText` mira el código (`name`), el nombre completo (`fullName`,
@@ -924,7 +973,8 @@ los aisladores de sección que cuelgan de la vía **o que conectan con ella** de
 (`track` y `connectedTrack` dicen cuál es cuál). Solo lo que un esquema pinta: códigos de catálogo
 en vez de listas de valores, nada de auditoría ni de medidas que no se dibujen. Los KP y las
 medidas viajan como texto plano (`"12.345"`), igual que `kp` en el perfil, y en las unidades de
-cada campo (§4 bis: alturas en metros, `stagger` y `railPoleDistance` en milímetros con signo).
+cada campo (§4 bis: alturas en metros, `stagger` en centímetros y `railPoleDistance` en milímetros,
+los dos con signo).
 
 ```json
 {
@@ -932,9 +982,9 @@ cada campo (§4 bis: alturas en metros, `stagger` y `railPoleDistance` en milím
   "stations": ["ATOCHA", "CHAMARTIN"],
   "profiles": [
     { "id": 7, "code": "P-007", "kp": "12.345", "orderInTrack": 1, "span": "55.000",
-      "poleType": "HEB", "supportType": "STD", "profileStatus": "OK", "railPoleDistance": "-2500",
+      "poleType": "HEB", "supportType": "STD", "profileStatus": "OK", "railPoleDistance": "550",
       "sectionings": ["S1"],
-      "cantilevers": [ { "id": 21, "type": "PT1", "stagger": "-200", "cwHeight": "5.300",
+      "cantilevers": [ { "id": 21, "type": "PT1", "stagger": "-30", "cwHeight": "5.300",
                          "catenaryHeight": "1.400", "steadyArmType": "SA1", "steadyArmLength": 1200 } ],
       "disconnector": { "id": 40, "name": "SEC-40", "onLoad": true, "function": "Disc/PP", "station": "ATOCHA",
                         "track": "VIA 3", "connectedTrack": "VIA 2" },

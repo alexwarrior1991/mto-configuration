@@ -7,6 +7,7 @@ import com.alejandro.mtoconfiguration.controller.commons.ConfigurationApiPaths;
 import com.alejandro.mtoconfiguration.entity.infrastructure.Profile;
 import com.alejandro.mtoconfiguration.model.commons.SearchRequestDTO;
 import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.ProfileDTO;
+import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.ProfileSheetDTO;
 import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.filter.ProfileFilter;
 import com.alejandro.mtoconfiguration.service.infraestructure.ProfileService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -55,6 +56,23 @@ public class ProfileController extends CRUDController<ProfileDTO, Profile> {
     @ApiResponse(responseCode = ApiConstants.CODE_404, description = ApiConstants.DESC_404)
     public ResponseEntity<Object> getById(@PathVariable Long id) {
         return processGenericRequest(getService()::getById, id);
+    }
+
+    @GetMapping("/{id}/sheet")
+    @Operation(
+            summary = "Get the sheet of a profile",
+            description = "Retrieves a profile as its detail, with its position in the physical order of "
+                    + "its track (orderInTrack, kp, id) and the previous and the next profiles of that "
+                    + "track, null at the ends."
+    )
+    @ApiResponse(
+            responseCode = ApiConstants.CODE_200,
+            description = ApiConstants.DESC_200,
+            content = @Content(schema = @Schema(implementation = ProfileSheetDTO.class))
+    )
+    @ApiResponse(responseCode = ApiConstants.CODE_404, description = ApiConstants.DESC_404)
+    public ResponseEntity<ProfileSheetDTO> getSheet(@PathVariable Long id) {
+        return ResponseEntity.ok(getService().getSheet(id));
     }
 
     @PostMapping
@@ -156,7 +174,10 @@ public class ProfileController extends CRUDController<ProfileDTO, Profile> {
     @PostMapping("/filter")
     @Operation(
             summary = "Filter profiles",
-            description = "Retrieves a page of profiles applying specific filters using QueryDSL."
+            description = "Retrieves a page of profiles applying specific filters using QueryDSL "
+                    + "(executionPackageId and trackId by id). Without a sort they come in the physical "
+                    + "order of each track (track, orderInTrack, kp, id), which also breaks the ties of "
+                    + "a requested sort."
     )
     @ApiResponse(
             responseCode = ApiConstants.CODE_200,

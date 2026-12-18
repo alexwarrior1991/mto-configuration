@@ -1,12 +1,16 @@
 package com.alejandro.mtoconfiguration.service.infraestructure;
 
+import com.alejandro.mtoconfiguration.core.exception.NotFoundException;
 import com.alejandro.mtoconfiguration.entity.infrastructure.Profile;
 import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.CantileverDTO;
 import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.DisconnectorDTO;
 import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.ProfileDTO;
+import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.ProfileSheetDTO;
+import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.filter.ProfileFilter;
 import com.alejandro.mtoconfiguration.service.infraestructure.asynchronous.ProfileAsyncService;
 import com.alejandro.mtoconfiguration.support.PostgresTestDatabase;
 import jakarta.persistence.EntityManagerFactory;
+import jakarta.persistence.EntityNotFoundException;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.AfterEach;
@@ -15,6 +19,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -26,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Las ventanas de perfiles de una via, {@code GET /profiles/track/{id}/keyset} y {@code /range} (y
@@ -246,6 +254,100 @@ class ProfileWindowsIT {
         assertThat(statistics.getPrepareStatementCount())
                 .as("sentencias de una ventana de 200 perfiles con %s mensulas", mensulas)
                 .isLessThan(mensulas / 2 + 10);
+    }
+
+    @Test
+    @DisplayName("la lista de un paquete sale via a via en el orden fisico, y el fisico desempata un orden pedido")
+    void laListaDeUnPaqueteSaleEnElOrdenFisico() {
+        // Un tramo con su posicion: va delante de los que no la tienen, aunque su KP sea el mayor.
+        jdbcTemplate.update("update profile set order_in_track = 1 where id = -1000400");
+        jdbcTemplate.update("update profile set order_in_track = 2 where id = -1000001");
+        List<Long> fisico = physicalOrder();
+        assertThat(fisico.subList(0, 2)).containsExactly(-1000400L, -1000001L);
+
+        Page<ProfileDTO> page = profileService.getProfiles(PageRequest.of(0, 60), byPackage(PACKAGE));
+
+        assertThat(page.getTotalElements()).isEqualTo(PROFILES + 1);
+        // Las vias por su id: -9103 (la otra) delante de -9102.
+        List<Long> esperados = new ArrayList<>(List.of(-1900001L));
+        esperados.addAll(fisico.subList(0, 59));
+        assertThat(page.getContent()).extracting(ProfileDTO::getId).containsExactlyElementsOf(esperados);
+        assertThat(profileService.getProfiles(PageRequest.of(0, 60), byPackage(PACKAGE - 1000)).getContent())
+                .isEmpty();
+
+        // Por KP descendente, los tres de un mismo KP salen en el orden fisico entre ellos.
+        List<Long> porKp = jdbcTemplate.queryForList("select id from profile where track_id in (?, ?)"
+                + " and deleted = false order by kilometric_point desc, track_id, order_in_track, id",
+                Long.class, TRACK, OTHER_TRACK);
+        Page<ProfileDTO> ordenada = profileService.getProfiles(
+                PageRequest.of(1, 50, Sort.by(Sort.Order.desc("kp"))), byPackage(PACKAGE));
+        assertThat(ordenada.getContent()).extracting(ProfileDTO::getId)
+                .containsExactlyElementsOf(porKp.subList(50, 100));
+    }
+
+    @Test
+    @DisplayName("la ficha de un perfil dice su puesto en el orden fisico de la via y sus dos vecinos")
+    void laFichaDiceSuPuestoYSusVecinos() {
+        jdbcTemplate.update("update profile set order_in_track = 1 where id = -1000400");
+        List<Long> fisico = physicalOrder();
+        Map<Long, String> codigos = new LinkedHashMap<>();
+        jdbcTemplate.query("select id, profile_id from profile where track_id = ?",
+                rs -> {
+                    codigos.put(rs.getLong(1), rs.getString(2));
+                }, TRACK);
+
+        ProfileSheetDTO medio = profileService.getSheet(fisico.get(500));
+        assertThat(medio.profile()).usingRecursiveComparison().isEqualTo(profileService.getById(fisico.get(500)));
+        assertThat(medio.position()).isEqualTo(501);
+        assertThat(medio.count()).isEqualTo(PROFILES);
+        assertThat(medio.previous().id()).isEqualTo(fisico.get(499));
+        assertThat(medio.previous().profileId()).isEqualTo(codigos.get(fisico.get(499)));
+        assertThat(medio.next().id()).isEqualTo(fisico.get(501));
+
+        ProfileSheetDTO primero = profileService.getSheet(-1000400L);
+        assertThat(primero.position()).isEqualTo(1);
+        assertThat(primero.previous()).isNull();
+        assertThat(primero.next().id()).isEqualTo(fisico.get(1));
+        assertThat(primero.next().kp()).isEqualTo(jdbcTemplate.queryForObject(
+                "select kilometric_point::text from profile where id = ?", String.class, fisico.get(1)));
+
+        ProfileSheetDTO ultimo = profileService.getSheet(fisico.getLast());
+        assertThat(ultimo.position()).isEqualTo(PROFILES);
+        assertThat(ultimo.next()).isNull();
+        assertThat(ultimo.previous().id()).isEqualTo(fisico.get(PROFILES - 2));
+    }
+
+    @Test
+    @DisplayName("la ficha lee un perfil y tres columnas de la via, no la via entera")
+    void laFichaNoCargaLaVia() {
+        Statistics statistics = statistics();
+        statistics.clear();
+
+        ProfileSheetDTO sheet = profileService.getSheet(physicalOrder().get(10));
+
+        assertThat(sheet.count()).isEqualTo(PROFILES);
+        assertThat(statistics.getEntityStatistics(Profile.class.getName()).getLoadCount())
+                .as("perfiles cargados como entidad").isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("la ficha de un perfil borrado o que no existe no se sirve")
+    void laFichaDeUnBorradoNoSeSirve() {
+        assertThatThrownBy(() -> profileService.getSheet(-1900002L))
+                .isInstanceOfAny(NotFoundException.class, EntityNotFoundException.class);
+        assertThatThrownBy(() -> profileService.getSheet(-1999999L))
+                .isInstanceOfAny(NotFoundException.class, EntityNotFoundException.class);
+    }
+
+    /** Los perfiles vivos de la via en su orden fisico, calculado por SQL. */
+    private List<Long> physicalOrder() {
+        return jdbcTemplate.queryForList("select id from profile where track_id = ? and deleted = false"
+                + " order by order_in_track nulls last, kilometric_point, id", Long.class, TRACK);
+    }
+
+    private static ProfileFilter byPackage(long packageId) {
+        return new ProfileFilter(null, null, null, null, null, null, null, null, null, null, null, null,
+                null, null, packageId);
     }
 
     /** Las mensulas (por id), el brazo de cada una y los seccionadores (por nombre) de cada perfil. */

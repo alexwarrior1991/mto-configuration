@@ -2,6 +2,13 @@ package com.alejandro.mtoconfiguration.model.synchronous.infrastructure.filter;
 
 import java.math.BigDecimal;
 
+/**
+ * Cuerpo de {@code POST /profiles/filter}. Lo que viene vacio no filtra.
+ *
+ * <p>{@code trackId} y {@code executionPackageId} eligen por id: los perfiles de esa via, y los de
+ * las vias de ese paquete, ninguno mas (por el nombre seria "contiene", y el EP1 traeria los del
+ * EP11), como en estaciones y vias.
+ */
 public record ProfileFilter(
         String profileId,
         BigDecimal kp,
@@ -16,7 +23,8 @@ public record ProfileFilter(
         String profileStatusCode,
         String returnSupportCode,
         String sectioningCode,
-        String searchText
+        String searchText,
+        Long executionPackageId
 ) {
     public ProfileFilter {
         profileId = normalize(profileId);

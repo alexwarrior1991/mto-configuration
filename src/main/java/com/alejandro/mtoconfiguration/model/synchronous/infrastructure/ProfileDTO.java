@@ -27,9 +27,13 @@ public class ProfileDTO extends BaseDTO {
     private BigDecimal span;
     /** Altura del soporte de ménsula, en milímetros. */
     private BigDecimal heightCantileverSupport;
-    /** Separación del poste respecto al gálibo, en milímetros. */
+    /** Distancia horizontal del eje de la vía a la cara del poste, en milímetros. */
     private BigDecimal poleGaugeLocation;
-    /** Distancia carril-poste, en milímetros. Con signo: indica el lado de la vía. */
+    /**
+     * Desnivel entre la cabeza del carril y la base del soporte, en milímetros, con signo: positivo
+     * con la base por debajo del carril (un mástil), negativo por encima (un soporte de túnel). No
+     * dice el lado de la vía. Ver {@code Profile.getRailPoleDistance()}.
+     */
     private BigDecimal railPoleDistance;
 
     private Long trackId;

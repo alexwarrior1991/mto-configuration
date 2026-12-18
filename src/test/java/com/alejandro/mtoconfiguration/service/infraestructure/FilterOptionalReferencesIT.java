@@ -210,7 +210,7 @@ class FilterOptionalReferencesIT {
     @DisplayName("un perfil sin tipo de poste o sin estado sale en la lista ordenada por esa columna")
     void perfilSinTipoDePoste() {
         ProfileFilter deLaVia = new ProfileFilter("IT-OPT-", null, TRACK, null, null, null, null, null, null,
-                null, null, null, null, null);
+                null, null, null, null, null, null);
 
         assertThat(perfiles(deLaVia, Sort.by("poleType.code")))
                 .containsExactly(PROFILE_WITH_POLE_TYPE, PROFILE_WITHOUT_POLE_TYPE);
@@ -218,7 +218,7 @@ class FilterOptionalReferencesIT {
                 .containsExactly(PROFILE_WITH_POLE_TYPE, PROFILE_WITHOUT_POLE_TYPE);
         // Filtrar por el tipo de poste sí deja fuera al que no lo tiene.
         assertThat(perfiles(new ProfileFilter(null, null, TRACK, null, null, null, null, null, "ITOPT", null, null,
-                null, null, null), Sort.unsorted()))
+                null, null, null, null), Sort.unsorted()))
                 .containsExactly(PROFILE_WITH_POLE_TYPE);
     }
 
