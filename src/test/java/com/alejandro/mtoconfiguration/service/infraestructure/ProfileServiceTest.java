@@ -1,9 +1,11 @@
 package com.alejandro.mtoconfiguration.service.infraestructure;
 
 import com.alejandro.mtoconfiguration.business.infrastructure.ProfileBusiness;
+import com.alejandro.mtoconfiguration.core.exception.NotFoundException;
 import com.alejandro.mtoconfiguration.entity.infrastructure.Profile;
 import com.alejandro.mtoconfiguration.mapper.infraestructure.ProfileMapper;
 import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.ProfileDTO;
+import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.ProfileSheetDTO;
 import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.filter.ProfileFilter;
 import com.alejandro.mtoconfiguration.repository.jpa.infrastructure.ProfileCriteriaSearchRepository;
 import com.alejandro.mtoconfiguration.repository.jpa.infrastructure.ProfileRepository;
@@ -23,6 +25,7 @@ import org.mockito.quality.Strictness;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
@@ -30,8 +33,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -74,7 +79,7 @@ class ProfileServiceTest {
 
     private static ProfileFilter filter(String profileId, Long trackId, String searchText) {
         return new ProfileFilter(profileId, null, trackId, null, null,
-                null, null, null, null, null, null, null, null, searchText);
+                null, null, null, null, null, null, null, null, searchText, null);
     }
 
     private static Profile profile(Long id, String kp) {
@@ -108,6 +113,15 @@ class ProfileServiceTest {
             assertThat(capturedPredicate().toString())
                     .contains("profileId")
                     .contains("track.id = 3");
+        }
+
+        @Test
+        @DisplayName("el paquete filtra por el id del paquete de la via del perfil")
+        void filtroPorPaquete() {
+            service.getProfiles(PageRequest.of(0, 20), new ProfileFilter(null, null, null, null, null,
+                    null, null, null, null, null, null, null, null, null, 6L));
+
+            assertThat(capturedPredicate().toString()).contains("track.executionPackage.id = 6");
         }
 
         @Test
@@ -154,6 +168,147 @@ class ProfileServiceTest {
 
             assertThat(service.getProfiles(PageRequest.of(0, 20), filter(null, null, null)).getContent())
                     .hasSize(1);
+        }
+    }
+
+    @Nested
+    @DisplayName("Orden de la lista")
+    class Orden {
+
+        private Pageable capturedPageable() {
+            ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
+            verify(repository).findAll(any(Predicate.class), captor.capture());
+            return captor.getValue();
+        }
+
+        @BeforeEach
+        void stubRepository() {
+            when(repository.findAll(any(Predicate.class), any(Pageable.class)))
+                    .thenReturn(new PageImpl<>(List.of()));
+        }
+
+        @Test
+        @DisplayName("sin orden pedido, la lista sale en el orden fisico de cada via, no en el de la base")
+        void sinOrdenElFisico() {
+            service.getProfiles(PageRequest.of(2, 50), filter(null, 3L, null));
+
+            Pageable pageable = capturedPageable();
+            assertThat(pageable.getPageNumber()).isEqualTo(2);
+            assertThat(pageable.getPageSize()).isEqualTo(50);
+            assertThat(pageable.getSort()).isEqualTo(Sort.by("track.id", "orderInTrack", "kp", "id"));
+        }
+
+        @Test
+        @DisplayName("con un orden pedido, el fisico desempata detras, sin repetir la columna pedida")
+        void conOrdenElFisicoDesempata() {
+            service.getProfiles(PageRequest.of(0, 20, Sort.by(Sort.Order.desc("kp"))), filter(null, null, null));
+
+            assertThat(capturedPageable().getSort()).isEqualTo(Sort.by(
+                    Sort.Order.desc("kp"), Sort.Order.asc("track.id"), Sort.Order.asc("orderInTrack"),
+                    Sort.Order.asc("id")));
+        }
+
+        @Test
+        @DisplayName("una lista sin paginar conserva el orden")
+        void sinPaginar() {
+            assertThat(ProfileService.inPhysicalOrder(Pageable.unpaged()).getSort())
+                    .isEqualTo(Sort.by("track.id", "orderInTrack", "kp", "id"));
+            assertThat(ProfileService.inPhysicalOrder(Pageable.unpaged()).isPaged()).isFalse();
+        }
+    }
+
+    @Nested
+    @DisplayName("Ficha de un perfil")
+    class Ficha {
+
+        private record Row(Long id, String profileId, BigDecimal kp) implements ProfileRepository.ProfileInTrack {
+            @Override
+            public Long getId() {
+                return id;
+            }
+
+            @Override
+            public String getProfileId() {
+                return profileId;
+            }
+
+            @Override
+            public BigDecimal getKp() {
+                return kp;
+            }
+        }
+
+        private final List<ProfileRepository.ProfileInTrack> via = List.of(
+                new Row(11L, "17-1.20", new BigDecimal("17858.000")),
+                new Row(12L, "17-1.21", new BigDecimal("17900.500")),
+                new Row(13L, "17-1.22", null));
+
+        /** El perfil {@code id}, en la via {@code trackId}, tal como lo dejaria el mapper. */
+        private void stubProfile(Long id, Long trackId) {
+            Profile entity = profile(id, "1");
+            when(repository.getReferenceById(id)).thenReturn(entity);
+            doAnswer(invocation -> {
+                ProfileDTO dto = invocation.getArgument(1);
+                dto.setId(id);
+                dto.setTrackId(trackId);
+                return null;
+            }).when(mapper).updateDTOFromEntity(any(Profile.class), any(ProfileDTO.class));
+        }
+
+        @Test
+        @DisplayName("un perfil de en medio dice su puesto y su anterior y su siguiente")
+        void enMedio() {
+            stubProfile(12L, 3L);
+            when(repository.findSequenceOfTrack(3L)).thenReturn(via);
+
+            ProfileSheetDTO sheet = service.getSheet(12L);
+
+            assertThat(sheet.profile().getId()).isEqualTo(12L);
+            assertThat(sheet.position()).isEqualTo(2);
+            assertThat(sheet.count()).isEqualTo(3);
+            assertThat(sheet.previous()).isEqualTo(new ProfileSheetDTO.Neighbour(11L, "17-1.20", "17858.000"));
+            assertThat(sheet.next()).isEqualTo(new ProfileSheetDTO.Neighbour(13L, "17-1.22", null));
+        }
+
+        @Test
+        @DisplayName("el primero no tiene anterior y el ultimo no tiene siguiente")
+        void extremos() {
+            when(repository.findSequenceOfTrack(3L)).thenReturn(via);
+
+            stubProfile(11L, 3L);
+            ProfileSheetDTO primero = service.getSheet(11L);
+            assertThat(primero.position()).isEqualTo(1);
+            assertThat(primero.previous()).isNull();
+            assertThat(primero.next().id()).isEqualTo(12L);
+
+            stubProfile(13L, 3L);
+            ProfileSheetDTO ultimo = service.getSheet(13L);
+            assertThat(ultimo.position()).isEqualTo(3);
+            assertThat(ultimo.previous().id()).isEqualTo(12L);
+            assertThat(ultimo.next()).isNull();
+        }
+
+        @Test
+        @DisplayName("un perfil sin via es el unico de su lista, sin consultar ninguna")
+        void sinVia() {
+            stubProfile(12L, null);
+
+            ProfileSheetDTO sheet = service.getSheet(12L);
+
+            assertThat(sheet.position()).isEqualTo(1);
+            assertThat(sheet.count()).isEqualTo(1);
+            assertThat(sheet.previous()).isNull();
+            assertThat(sheet.next()).isNull();
+            verify(repository, never()).findSequenceOfTrack(any());
+        }
+
+        @Test
+        @DisplayName("un perfil que ya no esta en su via (borrado entre las dos lecturas) es un 404")
+        void yaNoEsta() {
+            stubProfile(99L, 3L);
+            when(repository.findSequenceOfTrack(3L)).thenReturn(via);
+
+            assertThatThrownBy(() -> service.getSheet(99L)).isInstanceOf(NotFoundException.class);
         }
     }
 

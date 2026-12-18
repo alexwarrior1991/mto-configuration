@@ -211,7 +211,7 @@ class FilterOutsideTransactionIT {
     void unPerfilDeLaListaTraeSusMensulas() {
         Page<ProfileDTO> page = profileService.getProfiles(PageRequest.of(0, 10),
                 new ProfileFilter("IT-FILTER-PROFILE", null, TRACK, null, null, null, null, null, null, null,
-                        null, null, null, null));
+                        null, null, null, null, null));
 
         assertThat(page.getContent()).singleElement()
                 .satisfies(profile -> assertThat(profile.getCantilevers())
@@ -224,7 +224,7 @@ class FilterOutsideTransactionIT {
     void unPerfilDeLaListaTraeSusSeccionadores() {
         Page<ProfileDTO> page = profileService.getProfiles(PageRequest.of(0, 10),
                 new ProfileFilter("IT-FILTER-PROFILE", null, TRACK, null, null, null, null, null, null, null,
-                        null, null, null, null));
+                        null, null, null, null, null));
 
         assertThat(page.getContent()).singleElement()
                 .satisfies(profile -> {

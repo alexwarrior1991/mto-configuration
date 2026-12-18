@@ -16,6 +16,7 @@ import com.alejandro.mtoconfiguration.model.audit.RevisionMetadataDTO;
 import com.alejandro.mtoconfiguration.model.audit.RevisionOperation;
 import com.alejandro.mtoconfiguration.model.commons.Alert;
 import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.ProfileDTO;
+import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.ProfileSheetDTO;
 import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.filter.ProfileFilter;
 import com.alejandro.mtoconfiguration.service.infraestructure.ProfileService;
 import org.junit.jupiter.api.BeforeEach;
@@ -381,6 +382,39 @@ class ProfileControllerTest {
             mockMvc.perform(get(PROFILES + "/99/revisions"))
                     .andExpect(status().isNotFound())
                     .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                    .andExpect(jsonPath("$.code").value(ErrorCodes.RESOURCE_NOT_FOUND));
+        }
+    }
+
+    @Nested
+    @DisplayName("Ficha de un perfil")
+    class Ficha {
+
+        @Test
+        @DisplayName("GET /{id}/sheet responde el perfil con su puesto en la via y sus dos vecinos")
+        void ficha() throws Exception {
+            when(profileService.getSheet(5L)).thenReturn(new ProfileSheetDTO(profile(5L), 2, 3,
+                    new ProfileSheetDTO.Neighbour(4L, "P-4", "17525.000"), null));
+
+            mockMvc.perform(get(PROFILES + "/5/sheet"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.profile.id").value(5))
+                    .andExpect(jsonPath("$.profile.profileId").value("P-5"))
+                    .andExpect(jsonPath("$.position").value(2))
+                    .andExpect(jsonPath("$.count").value(3))
+                    .andExpect(jsonPath("$.previous.id").value(4))
+                    .andExpect(jsonPath("$.previous.profileId").value("P-4"))
+                    .andExpect(jsonPath("$.previous.kp").value("17525.000"))
+                    .andExpect(jsonPath("$.next").doesNotExist());
+        }
+
+        @Test
+        @DisplayName("la ficha de un perfil que no existe es un 404 NOT-001")
+        void fichaInexistente() throws Exception {
+            when(profileService.getSheet(404L)).thenThrow(new NotFoundException("No existe el perfil 404"));
+
+            mockMvc.perform(get(PROFILES + "/404/sheet"))
+                    .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.code").value(ErrorCodes.RESOURCE_NOT_FOUND));
         }
     }
