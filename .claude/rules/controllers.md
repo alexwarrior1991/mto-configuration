@@ -99,6 +99,11 @@ paths:
   fija `RevisionsRouteGuardTest`, que recorre los controladores reales.
 - Una ruta nueva que consulta por `POST`, o que escribe en masa, va a `QUERY_BY_POST` o a `BULK`; si
   no, cae en la regla general de escritura. Lleva su caso en `ApiAuthorizationRulesTest`.
+- La plantilla de una importación (`GET …/jobs/import/template`, de perfiles y del catálogo) y los
+  formatos de exportación (`GET /profiles/jobs/export/formats`) son lecturas: piden `CONFIG_READ` y
+  nada más, tampoco `LOV_MANAGE` (el `@PreAuthorize` del catálogo va en el método de importar, no en
+  la clase). Ayudan a preparar un trabajo y no lanzan ninguno. Un libro se sirve con
+  `XlsxDownload.of`. Lo fijan `ProfileJobAuthorizationTest` y `ApiAuthorizationRulesTest`.
 - Nada espera a Keycloak sin plazo (`app.keycloak.http.*`, `KeycloakHttpProperties`,
   `KeycloakHttpClients`, las mismas clases que los hermanos): el JWK Set se descarga con 2 s / 3 s y
   no con los 30 s / 30 s del decodificador, y el token de la cuenta de servicio

@@ -39,8 +39,14 @@ Prefijo: `ConfigurationApiPaths.BASE_PATH + "/profiles/jobs"` → `/api/v1/confi
 | POST | `/bulk-create` | `CONFIG_IMPORT` | 202 · 400 · 429 |
 | POST | `/bulk-update` | `CONFIG_IMPORT` | 202 · 400 · 429 |
 | POST | `/import?dryRun=false` (multipart, campo `file`) | `CONFIG_IMPORT` | 202 · 400 · 429 |
+| GET | `/import/template` | `CONFIG_READ` | 200 (`.xlsx`) |
+| GET | `/export/formats` | `CONFIG_READ` | 200 |
 | GET | `/{jobId}` | `CONFIG_READ` | 200 · 404 |
 | GET | `/{jobId}/file` | `CONFIG_READ` | 200 · 404 · 409 · 410 |
+
+`/import/template` y `/export/formats` no lanzan ningún trabajo: dicen cómo preparar uno (ver
+*Plantillas de importación y formatos de exportación*, más abajo). Sus segmentos literales ganan a
+`/{jobId}`.
 
 Fuera del prefijo de cada familia, `GET /api/v1/configuration/jobs` lista los trabajos de **todas**
 (ver *Listado*, más abajo).
@@ -124,6 +130,7 @@ Prefijo propio: `ConfigurationApiPaths.BASE_PATH + "/lovs/jobs"` → `/api/v1/co
 | Método | Ruta | Permiso | Respuesta |
 |---|---|---|---|
 | POST | `/import?dryRun=false` (multipart, campo `file`) | `CONFIG_IMPORT` + rol `LOV_MANAGE` | 202 · 400 · 429 |
+| GET | `/import/template` | `CONFIG_READ` | 200 (`.xlsx`) |
 | GET | `/{jobId}` | `CONFIG_READ` | 200 · 404 |
 | GET | `/{jobId}/file` | `CONFIG_READ` | 200 · 404 · 409 · 410 |
 
@@ -139,6 +146,44 @@ de las exportaciones, aquí `409` significa "aún no ha terminado", no "no está
 El catálogo también puede sembrarse al arrancar con `app.lov.seed-on-startup=true`
 (desactivado por defecto: escribir en base de datos al levantar el proceso es algo que hay que
 pedir explícitamente). Ambas vías pasan por el mismo `LovMasterImporter`.
+
+### Plantillas de importación y formatos de exportación
+
+Quien prepara un fichero para importar, o elige un formato para exportar, tiene que saber qué va
+dentro sin leer el código. Las dos cosas las da el servicio, con la misma definición con la que
+lee o escribe, para que lo que se explica no se separe de lo que se hace.
+
+**La plantilla de cada importación** (`GET /profiles/jobs/import/template`,
+`plantilla-maestro-perfiles.xlsx`; `GET /lovs/jobs/import/template`, `plantilla-catalogo-lov.xlsx`)
+es un libro listo para rellenar, generado al pedirlo (`ProfileMasterTemplate`, `LovMasterTemplate`,
+escritos por `ImportTemplateWriter` sobre `ExcelWriter`):
+
+- una primera hoja, `INSTRUCCIONES`, con los pasos (cargar antes el catálogo, simular, corregir e
+  importar), las reglas comunes (la cabecera, `ENABLED`, el KP en metros, los códigos de catálogo y su
+  separador «|», el tamaño máximo), las hojas en el orden en que se cargan y, de cada una, sus
+  columnas: si es obligatoria, su formato, qué es y un ejemplo;
+- detrás, una hoja por cada una de las que lee el importador, con su nombre exacto y solo la fila de
+  cabecera, en verde oscuro las columnas obligatorias. Cada celda de datos lleva la ayuda de su
+  columna al seleccionarla y, donde los valores son unos pocos (`SI`/`NO`, el slot de una ménsula, el
+  accionamiento de un seccionador, las entidades del catálogo), su desplegable.
+
+Lo que dice de obligatorio es lo que exige el lector: `REQUIRED` es una columna que tiene que estar
+en la cabecera y llevar valor; `REQUIRED_VALUE`, una que puede faltar en la cabecera pero cuyo valor
+exige el importador (el estado de un perfil, el tipo y el orden de una ménsula, la empresa de un
+paquete); `HEADER_ONLY`, una que tiene que estar aunque la celda vaya vacía (las estaciones de una
+vía, el perfil de un seccionador). Los tests leen la plantilla con el parser de verdad: tal cual sale
+no da error ni carga nada, sus ejemplos se cargan con sus valores, quitar una columna obligatoria es
+el error de cabecera del parser y quitar una opcional no lo es, y sus columnas son las del maestro de
+`data/` menos las informativas (`ProfileMasterTemplateTest`, `LovMasterTemplateTest`). Una columna que
+el parser empiece a leer va también a su plantilla.
+
+**Los formatos de exportación** (`GET /profiles/jobs/export/formats`) son una lista con cada
+`mapperType`: su nombre, su título, qué es, si es el de por defecto, sus columnas (nombre, qué es y un
+ejemplo, en el orden del fichero), el tipo de fichero, el separador, la codificación, si lleva
+cabecera, cómo sale lo que falta (`N/A`), el orden de las filas, dos líneas de ejemplo y unas notas.
+Sale de `ProfileExportService.describeFormats()`, la misma lista de la que sale la cabecera del CSV
+(`resolveHeader`), y `ProfileExportServiceCsvTest` comprueba que cada formato escribe tantos campos
+como columnas dice.
 
 ### Republicado de datos maestros
 
@@ -551,6 +596,9 @@ tocó. En `bulk-create` no se exige.
 | `service.infraestructure.jobs.MasterDataRepublishBatchPublisher` | la transacción del lote: lee y publica dentro de ella |
 | `enums.jobs.MasterDataRepublishTarget` | qué se republica (`profile`/`disconnector`/`section-insulator`/`track-access-point`/`all`) |
 | `service.infraestructure.jobs.ProfileJobFiles` | dueño del directorio de exportación: nombra, localiza, borra |
+| `service.infraestructure.imports.ProfileMasterTemplate` / `service.lov.imports.LovMasterTemplate` | la plantilla de cada importación: sus hojas, sus columnas y sus instrucciones |
+| `core.excel.ImportTemplateWriter` + `core.excel.ExcelWriter` | la plantilla como libro: la hoja de instrucciones, las cabeceras, la ayuda y los desplegables |
+| `ProfileExportService.describeFormats()` | lo que contiene cada formato de exportación, de la misma lista que su cabecera |
 | `service.infraestructure.jobs.JobFinishedEventPublisher` | el evento `job.finished` en el outbox, en la transacción del cierre (ver §12) |
 | `service.infraestructure.jobs.JobCorrelation` | el `jobId` como `correlationId` del hilo de fondo |
 | `enums.jobs.JobSlotGroup` | grupos de cupo y claves de cerrojo |
