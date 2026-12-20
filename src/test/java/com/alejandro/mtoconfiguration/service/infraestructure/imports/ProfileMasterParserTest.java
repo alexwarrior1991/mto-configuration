@@ -4,6 +4,7 @@ import com.alejandro.mtoconfiguration.core.excel.ExcelException;
 import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.imports.CantileverMasterRow;
 import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.imports.DisconnectorMasterRow;
 import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.imports.ProfileMasterRow;
+import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.imports.StationMasterRow;
 import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.imports.TrackMasterRow;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
@@ -156,6 +157,31 @@ class ProfileMasterParserTest {
                             new String[]{"EP6", "TLV SAVIDOR"}))));
 
             assertThat(content.stations()).extracting("sourceRow").containsExactly(2, 3);
+        }
+
+        @Test
+        @DisplayName("el nombre completo de una estacion se lee de NOMBRE_COMPLETO, vacio como vacio")
+        void nombreCompletoDeLaEstacion() throws IOException {
+            Map<String, String[]> headers = new LinkedHashMap<>(HEADERS);
+            headers.put(ProfileMasterParser.STATIONS_SHEET, new String[]{"EP", "NOMBRE", "NOMBRE_COMPLETO"});
+
+            ProfileMasterParser.ProfileMasterContent content = parser.parseAll(workbook(headers,
+                    Map.of(ProfileMasterParser.STATIONS_SHEET, List.of(
+                            new String[]{"EP11A", "MOM", "Modi'n Merkaz"},
+                            new String[]{"EP11A", "PMO", ""}))));
+
+            assertThat(content.stations()).extracting(StationMasterRow::fullName)
+                    .containsExactly("Modi'n Merkaz", "");
+        }
+
+        /** Un maestro anterior a V34: la fila no dice nada del nombre completo, que no es lo mismo que vacio. */
+        @Test
+        @DisplayName("sin la columna NOMBRE_COMPLETO, el nombre completo de la fila es null")
+        void sinNombreCompleto() throws IOException {
+            ProfileMasterParser.ProfileMasterContent content = parser.parseAll(workbook(Map.of(
+                    ProfileMasterParser.STATIONS_SHEET, List.<String[]>of(new String[]{"EP11A", "MOM"}))));
+
+            assertThat(content.stations().getFirst().fullName()).isNull();
         }
 
         @Test

@@ -89,10 +89,17 @@ class RedisCacheValueSerializationTest {
         var turnout = new TrackSchematicDTO.SwitchMark(60L, "W31", "15.500", 9, "VIA 1");
         var insulator = new TrackSchematicDTO.InsulatorMark(50L, "AIS-50", "15.000", "TRACK_CONNECTION", true,
                 "ATOCHA", "VIA 1", "VIA 2", new ArrayList<>(List.of(turnout)));
+        var located = new TrackSchematicDTO.StationZone("ATOCHA", "Madrid Puerta de Atocha", "12.345", "15.000");
+        var nowhere = new TrackSchematicDTO.StationZone("CHAMARTIN", null, null, null);
         var original = new TrackSchematicDTO(3L, "VIA 1", true, "EP4", new ArrayList<>(List.of("ATOCHA")),
-                new ArrayList<>(List.of(profile, bare)), new ArrayList<>(List.of(insulator)));
+                new ArrayList<>(List.of(profile, bare)), new ArrayList<>(List.of(insulator)),
+                new ArrayList<>(List.of(located, nowhere)));
 
         assertThat(roundTrip(original)).isEqualTo(original);
+        var beforeZones = new TrackSchematicDTO(3L, "VIA 1", true, "EP4", new ArrayList<>(List.of("ATOCHA")),
+                new ArrayList<>(List.of(bare)), new ArrayList<>(), null);
+        assertThat(roundTrip(beforeZones)).as("una entrada guardada antes de las estaciones situadas se relee sin ellas")
+                .isEqualTo(beforeZones);
         assertThat(bare.disconnectors()).as("sin seccionadores: lista mutable vacia, que se puede cachear")
                 .isInstanceOf(ArrayList.class).isEmpty();
     }

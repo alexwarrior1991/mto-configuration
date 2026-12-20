@@ -9,6 +9,7 @@ import lombok.Setter;
 @Setter
 public class SteadyArmDTO extends BaseDTO {
 
+    /** Longitud del brazo de atirantado, en milímetros. */
     private Long length;
     private SteadyArmTypeDTO steadyArmType;
     private Long cantileverId;

@@ -24,6 +24,18 @@ public interface TrackAccessPointRepository extends CRUDRepository<TrackAccessPo
     List<TrackAccessPoint> findByStationIdOrderByKpAscIdAsc(Long stationId);
 
     /**
+     * Los accesos de una vía que dicen su estación y su KP, con la estación en la misma sentencia: el esquema
+     * de la vía ({@code TrackSchematicService}) los usa para situar cada estación entre sus KP.
+     */
+    @Query("""
+            select tap from TrackAccessPoint tap
+            join fetch tap.station
+            where tap.track.id = :trackId and tap.kp is not null
+            order by tap.kp asc, tap.id asc
+            """)
+    List<TrackAccessPoint> findWithStationForSchematic(@Param("trackId") Long trackId);
+
+    /**
      * Pagina de identificadores para el republicado, por clave, como
      * {@code SectionInsulatorRepository.findIdsForRepublish}: solo ids, y cada uno se relee despues con
      * {@link #findByIdForMessaging}. Acota por via, que es como lo pide el consumidor; lo borrado queda

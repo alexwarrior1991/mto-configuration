@@ -21,6 +21,8 @@ public class StationMasterDataPayloadMapper implements MasterDataEntityPayloadMa
 
         values.put("id", station.getId());
         values.put("name", station.getName());
+        // V34: el nombre completo; "name" sigue siendo el codigo.
+        values.put("fullName", station.getFullName());
         values.put("executionPackage", toExecutionPackagePayload(LiveReferences.orNull(station.getExecutionPackage())));
         values.put("tracks", toTrackPayload(station.getTracks()));
         values.put("disconnectors", toDisconnectorPayload(station.getDisconnectors()));

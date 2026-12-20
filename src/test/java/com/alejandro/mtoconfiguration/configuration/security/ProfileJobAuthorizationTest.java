@@ -143,6 +143,23 @@ class ProfileJobAuthorizationTest {
     }
 
     @Test
+    @DisplayName("la plantilla de importacion y los formatos de exportacion piden solo lectura")
+    void plantillaYFormatosPidenLectura() throws Exception {
+        // Son ayuda para preparar un trabajo, no un trabajo: quien solo lee los descarga, y el
+        // permiso de carga no basta para nada sin el de lectura.
+        mockMvc.perform(get(JOBS + "/import/template").with(withRoles(SecurityRoles.CONFIG_READ)))
+                .andExpect(status().isOk());
+        mockMvc.perform(get(JOBS + "/export/formats").with(withRoles(SecurityRoles.CONFIG_READ)))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get(JOBS + "/import/template").with(withRoles(SecurityRoles.CONFIG_IMPORT)))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get(JOBS + "/export/formats").with(withRoles(SecurityRoles.CONFIG_WRITE)))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get(JOBS + "/import/template")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
     @DisplayName("sin token no se llega a ningun endpoint de trabajos")
     void sinTokenNoHayNada() throws Exception {
         mockMvc.perform(post(JOBS + "/export")).andExpect(status().isUnauthorized());
@@ -171,6 +188,16 @@ class ProfileJobAuthorizationTest {
 
         @PostMapping("/import")
         String startImport() {
+            return "ok";
+        }
+
+        @GetMapping("/import/template")
+        String importTemplate() {
+            return "ok";
+        }
+
+        @GetMapping("/export/formats")
+        String exportFormats() {
             return "ok";
         }
 

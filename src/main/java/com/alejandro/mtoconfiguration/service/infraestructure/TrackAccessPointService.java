@@ -18,16 +18,20 @@ import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 
 /**
@@ -92,14 +96,43 @@ public class TrackAccessPointService extends CRUDService<TrackAccessPointDTO, Tr
      * desaparecería de la búsqueda por texto aunque casara por su nombre. La estación y la vía van con
      * join externo, y Spring Data ordena por ellas ({@code station.name}, {@code track.name}) con otro
      * join externo, que reutiliza estos. Un texto en blanco no filtra; los demás filtros, solo si vienen.
+     * Sin un orden pedido salen en el de su vía ({@link #inTrackOrder(Pageable)}).
      */
     @Override
     @Transactional(readOnly = true)
     public Page<TrackAccessPointDTO> getTrackAccessPoints(Pageable pageable, TrackAccessPointFilter filter) {
         log.info("Consultando puntos de acceso a la via con filtros funcionales");
-        return getRepository().findAll(matching(filter), pageable)
+        return getRepository().findAll(matching(filter), inTrackOrder(pageable))
                 .map(getMapper()::toDTO);
     }
+
+    /**
+     * El orden de la lista: el pedido y, detrás, el de la vía, sin repetir lo que ya se pidió. Sin
+     * pedir nada salen vía a vía, por su nombre, y en cada vía por su KP, que es como se recorren:
+     * antes salían en el orden que diera la base. El id de la vía separa dos vías del mismo nombre
+     * en paquetes distintos, y el del acceso, dos accesos en el mismo KP; con un orden pedido (por
+     * tipo, por estado...) este desempata, y sin desempate una página podría repetir o perder filas
+     * iguales en la columna. La vía va unida por el join externo de {@link #matching}, que Spring
+     * Data reutiliza.
+     */
+    static Pageable inTrackOrder(Pageable pageable) {
+        Sort requested = pageable.getSort();
+        Set<String> present = new HashSet<>();
+        requested.forEach(order -> present.add(order.getProperty()));
+        Sort sort = requested.and(Sort.by(TRACK_ORDER.stream()
+                .filter(order -> !present.contains(order.getProperty()))
+                .toList()));
+        return pageable.isPaged()
+                ? PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort)
+                : Pageable.unpaged(sort);
+    }
+
+    /** El orden de los accesos, vía a vía. Ver {@link #inTrackOrder(Pageable)}. */
+    static final Sort TRACK_ORDER = Sort.by(
+            Sort.Order.asc("track.name"),
+            Sort.Order.asc("track.id"),
+            Sort.Order.asc("kp"),
+            Sort.Order.asc("id"));
 
     static Specification<TrackAccessPoint> matching(TrackAccessPointFilter filter) {
         return (root, query, cb) -> {
@@ -112,6 +145,10 @@ public class TrackAccessPointService extends CRUDService<TrackAccessPointDTO, Tr
             contains(cb, station.get("name"), filter.stationName()).ifPresent(conditions::add);
             Optional.ofNullable(filter.trackId())
                     .map(trackId -> cb.equal(track.get("id"), trackId))
+                    .ifPresent(conditions::add);
+            // El paquete es el de su vía, por su id: la columna de la propia vía, sin unir el paquete.
+            Optional.ofNullable(filter.executionPackageId())
+                    .map(packageId -> cb.equal(track.get("executionPackage").get("id"), packageId))
                     .ifPresent(conditions::add);
             Optional.ofNullable(filter.kind())
                     .map(kind -> cb.equal(root.get("kind"), kind))

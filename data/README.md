@@ -24,6 +24,12 @@ data/
 Los dos maestros son lo único que lee la aplicación: los workbooks no los abre nunca.
 El de LOVs va **primero**, porque los perfiles referencian sus códigos.
 
+Quien prepare uno a mano, sin estos generadores, tiene su plantilla en Trabajos de las dos
+aplicaciones (`GET /profiles/jobs/import/template` y `GET /lovs/jobs/import/template`): las mismas
+hojas y columnas que estos maestros, sin las informativas (`HOJA_ORIGEN`, `FILA_ORIGEN`, `REVISAR`…,
+que el importador no lee), con una hoja de instrucciones delante (README_ASYNC_JOBS.md, *Plantillas
+de importación y formatos de exportación*).
+
 El resto de este documento describe el catálogo de LOVs. El maestro de perfiles tiene
 su propia sección más abajo, y el seccionamiento sacado del plano DXF, la suya al final.
 
@@ -263,6 +269,22 @@ solo está en BIN. Desde `V17` la relación es N:M, así que se declaran en plur
 
 `station:` (una) y `stations:` (varias) valen las dos y pueden convivir en el fichero: las vías
 que ya estaban rellenas en singular no hay que reescribirlas.
+
+**Cada estación del paquete dice su nombre completo** (`V34`). La clave es su código, que es como
+la nombran las vías, los seccionadores y el resto del maestro; el valor, el nombre que enseñan las
+listas de las dos aplicaciones. Va a la columna `NOMBRE_COMPLETO` de la hoja `STATIONS`:
+
+```yaml
+    stations:
+      - MOM: "Modi'n Merkaz"
+      - PMO: "Patey Modi'n"
+      - BUMA                         # sin nombre completo: la estación se queda sin él
+```
+
+Una estación escrita sola, como antes, no lo tiene. Las de RUBI se llaman ya por su nombre completo
+(`Casa da Música`), y lo repiten como valor. El importador lo escribe con la estación; una celda vacía
+lo quita, y un maestro anterior, sin la columna, deja el que hubiera (el que se escribió a mano en la
+pantalla de estaciones, por ejemplo).
 
 Lo que **no** se declara es dónde empieza cada estación dentro de la vía. Se valoró cortarla por
 rangos de fila y se descartó: parte la vía en tres, que es contar una vía como tres. Y por KP no

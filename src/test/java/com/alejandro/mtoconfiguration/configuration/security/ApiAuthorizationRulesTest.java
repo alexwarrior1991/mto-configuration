@@ -14,6 +14,7 @@ import com.alejandro.mtoconfiguration.model.commons.LovDTO;
 import com.alejandro.mtoconfiguration.service.infraestructure.jobs.LovImportJobResponseMapper;
 import com.alejandro.mtoconfiguration.service.infraestructure.jobs.LovImportJobService;
 import com.alejandro.mtoconfiguration.service.infraestructure.jobs.LovImportJobSubmission;
+import com.alejandro.mtoconfiguration.service.lov.imports.LovMasterTemplate;
 import com.alejandro.mtoconfiguration.service.lov.commons.LovCrudService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -113,6 +114,9 @@ class ApiAuthorizationRulesTest {
 
     @MockitoBean
     private LovImportJobResponseMapper lovImportJobResponseMapper;
+
+    @MockitoBean
+    private LovMasterTemplate lovMasterTemplate;
 
     @Test
     @DisplayName("el contexto publica el decodificador construido por la configuración")
@@ -505,6 +509,18 @@ class ApiAuthorizationRulesTest {
             mockMvc.perform(multipart(LOV_IMPORT).file(catalogoMaestro())
                             .with(con(SecurityRoles.CONFIG_IMPORT, SecurityRoles.LOV_MANAGE)))
                     .andExpect(status().isAccepted());
+        }
+
+        @Test
+        @DisplayName("la plantilla del catálogo se descarga con config-read: no pide lov-manage ni config-import")
+        void laPlantillaDelCatalogoPideSoloLectura() throws Exception {
+            when(lovMasterTemplate.workbook()).thenReturn(new byte[]{1});
+
+            mockMvc.perform(get(LOV_IMPORT + "/template").with(con(SecurityRoles.CONFIG_READ)))
+                    .andExpect(status().isOk());
+            mockMvc.perform(get(LOV_IMPORT + "/template")
+                            .with(con(SecurityRoles.CONFIG_IMPORT, SecurityRoles.LOV_MANAGE)))
+                    .andExpect(status().isForbidden());
         }
 
         @Test

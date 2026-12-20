@@ -12,7 +12,11 @@ import com.alejandro.mtoconfiguration.core.exception.web.ProblemDetailFactory;
 import com.alejandro.mtoconfiguration.entity.jobs.AsyncJob;
 import com.alejandro.mtoconfiguration.enums.jobs.JobStatus;
 import com.alejandro.mtoconfiguration.enums.jobs.JobType;
+import com.alejandro.mtoconfiguration.core.excel.ImportTemplateWriter;
+import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.jobs.ProfileExportFormatResponse;
 import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.jobs.ProfileJobResponse;
+import com.alejandro.mtoconfiguration.service.infraestructure.ProfileExportService;
+import com.alejandro.mtoconfiguration.service.infraestructure.imports.ProfileMasterTemplate;
 import com.alejandro.mtoconfiguration.service.infraestructure.jobs.ProfileImportJobService;
 import com.alejandro.mtoconfiguration.service.infraestructure.jobs.ProfileImportJobSubmission;
 import com.alejandro.mtoconfiguration.service.infraestructure.jobs.ProfileJobFiles;
@@ -105,6 +109,10 @@ class ProfileJobControllerTest {
     private ProfileJobFiles profileJobFiles;
     @MockitoBean
     private ProfileImportJobService profileImportJobService;
+    @MockitoBean
+    private ProfileExportService profileExportService;
+    @MockitoBean
+    private ProfileMasterTemplate profileMasterTemplate;
 
     @TempDir
     Path tempDir;
@@ -352,5 +360,39 @@ class ProfileJobControllerTest {
                 .andExpect(header().string("Content-Disposition",
                         "attachment; filename=\"" + job.getFileName() + "\""))
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("P-1;10.5;VIA-1")));
+    }
+
+    @Test
+    @DisplayName("lo que contiene cada formato de exportacion se pide antes de lanzar nada")
+    void formatosDeExportacion() throws Exception {
+        when(profileExportService.describeFormats()).thenReturn(List.of(new ProfileExportFormatResponse(
+                "basic", "Básico", "El perfil, su KP y su vía.", true,
+                List.of(new ProfileExportFormatResponse.Column("profileId", "El identificador del perfil.", "17-1.20")),
+                "CSV (.csv)", ";", "UTF-8, sin BOM", true, "N/A", "Por KP.", "profileId\n17-1.20",
+                List.of("Sin comillas."))));
+
+        mockMvc.perform(get(JOBS + "/export/formats"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$[0].name").value("basic"))
+                .andExpect(jsonPath("$[0].defaultFormat").value(true))
+                .andExpect(jsonPath("$[0].separator").value(";"))
+                .andExpect(jsonPath("$[0].columns[0].name").value("profileId"))
+                .andExpect(jsonPath("$[0].columns[0].example").value("17-1.20"));
+    }
+
+    @Test
+    @DisplayName("la plantilla del maestro se descarga como .xlsx adjunto, sin crear ningun trabajo")
+    void plantillaDeImportacion() throws Exception {
+        byte[] workbook = {0x50, 0x4b, 0x03, 0x04};
+        when(profileMasterTemplate.workbook()).thenReturn(workbook);
+
+        // La ruta literal gana a /{jobId}: «import» no es un UUID, y sin ella seria un 400.
+        mockMvc.perform(get(JOBS + "/import/template"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(ImportTemplateWriter.XLSX_CONTENT_TYPE))
+                .andExpect(header().string("Content-Disposition",
+                        "attachment; filename=\"" + ProfileMasterTemplate.FILE_NAME + "\""))
+                .andExpect(content().bytes(workbook));
     }
 }

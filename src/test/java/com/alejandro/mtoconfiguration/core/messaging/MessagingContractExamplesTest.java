@@ -433,6 +433,7 @@ class MessagingContractExamplesTest {
             executionPackage.setCompany(company);
 
             Station nat = station(51L, "NAT", executionPackage);
+            nat.setFullName("Netanya");
             executionPackage.addStation(nat);
             Track track1 = track(53L, "TRACK 1", executionPackage);
             Track track = track(52L, "TRACK 2", executionPackage);

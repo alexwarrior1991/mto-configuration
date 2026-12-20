@@ -172,6 +172,11 @@ public class InfrastructureUpsertService {
 
         StationDTO dto = new StationDTO();
         dto.setName(row.name());
+        // Un maestro sin la columna NOMBRE_COMPLETO no dice nada del nombre completo: se queda el
+        // guardado, que el PUT pisaria con null. Con la columna, una celda vacia lo quita.
+        dto.setFullName(row.fullName() == null
+                ? existing.map(Station::getFullName).orElse(null)
+                : blankToNull(row.fullName()));
         dto.setExecutionPackageId(executionPackageId);
         // Ver upsertExecutionPackage: null es "no toques esta coleccion". Las vias las liga cada
         // via consigo misma (el lado dueño de la N:M es Track.stations) y los seccionadores y
@@ -285,6 +290,10 @@ public class InfrastructureUpsertService {
 
     private static String normalize(String value) {
         return value == null ? "" : value.trim().toUpperCase(Locale.ROOT);
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
     }
 
     /**
@@ -740,9 +749,13 @@ public class InfrastructureUpsertService {
                         dto.getCompanyId());
     }
 
-    /** El nombre es lo unico que el maestro dice de una estacion; el paquete ya lo fija la busqueda. */
+    /**
+     * El nombre y el nombre completo son lo unico que el maestro dice de una estacion; el paquete ya
+     * lo fija la busqueda.
+     */
     private static boolean sinCambios(Station entity, StationDTO dto) {
-        return Objects.equals(entity.getName(), dto.getName());
+        return Objects.equals(entity.getName(), dto.getName())
+                && Objects.equals(entity.getFullName(), dto.getFullName());
     }
 
     /**

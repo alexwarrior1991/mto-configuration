@@ -210,7 +210,7 @@ class FilterOptionalReferencesIT {
     @DisplayName("un perfil sin tipo de poste o sin estado sale en la lista ordenada por esa columna")
     void perfilSinTipoDePoste() {
         ProfileFilter deLaVia = new ProfileFilter("IT-OPT-", null, TRACK, null, null, null, null, null, null,
-                null, null, null, null, null);
+                null, null, null, null, null, null);
 
         assertThat(perfiles(deLaVia, Sort.by("poleType.code")))
                 .containsExactly(PROFILE_WITH_POLE_TYPE, PROFILE_WITHOUT_POLE_TYPE);
@@ -218,7 +218,7 @@ class FilterOptionalReferencesIT {
                 .containsExactly(PROFILE_WITH_POLE_TYPE, PROFILE_WITHOUT_POLE_TYPE);
         // Filtrar por el tipo de poste sí deja fuera al que no lo tiene.
         assertThat(perfiles(new ProfileFilter(null, null, TRACK, null, null, null, null, null, "ITOPT", null, null,
-                null, null, null), Sort.unsorted()))
+                null, null, null, null), Sort.unsorted()))
                 .containsExactly(PROFILE_WITH_POLE_TYPE);
     }
 
@@ -226,15 +226,15 @@ class FilterOptionalReferencesIT {
     @DisplayName("un punto de acceso sin estación sale en la búsqueda por texto y en la lista ordenada por estación")
     void accesoSinEstacion() {
         TrackAccessPointFilter buscando = new TrackAccessPointFilter(null, null, null, null, null, null, null,
-                "IT-OPT-ACC", null);
+                "IT-OPT-ACC", null, null);
         TrackAccessPointFilter deLaVia = new TrackAccessPointFilter("IT-OPT-ACC", TRACK, null, null, null, null,
-                null, null, null);
+                null, null, null, null);
 
         assertThat(accesos(buscando, Sort.unsorted()))
                 .containsExactlyInAnyOrder(ACCESS_POINT_AT_STATION, ACCESS_POINT_WITHOUT_STATION);
         // La búsqueda por texto también mira la vía, que los dos tienen.
         assertThat(accesos(new TrackAccessPointFilter("IT-OPT-ACC", null, null, null, null, null, null,
-                "IT-OPT-TRACK", null), Sort.unsorted()))
+                "IT-OPT-TRACK", null, null), Sort.unsorted()))
                 .containsExactlyInAnyOrder(ACCESS_POINT_AT_STATION, ACCESS_POINT_WITHOUT_STATION);
         // En orden ascendente, el que no tiene estación va después; en descendente, antes.
         assertThat(accesos(deLaVia, Sort.by("station.name")))
@@ -245,7 +245,7 @@ class FilterOptionalReferencesIT {
                 .containsExactly(ACCESS_POINT_AT_STATION, ACCESS_POINT_WITHOUT_STATION);
         // Filtrar por la estación sí deja fuera al que no la tiene.
         assertThat(accesos(new TrackAccessPointFilter("IT-OPT-ACC", null, null, "IT-OPT-STAT", null, null, null,
-                null, null), Sort.unsorted()))
+                null, null, null), Sort.unsorted()))
                 .containsExactly(ACCESS_POINT_AT_STATION);
         // Y los de una vía, por KP, también el que no tiene estación.
         assertThat(trackAccessPointService.getTrackAccessPointsByTrackId(TRACK))

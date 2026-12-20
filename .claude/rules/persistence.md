@@ -88,7 +88,13 @@ paths:
   dos estaciones.
 - Los perfiles de una vía van en orden físico: `@OrderBy("orderInTrack ASC, kp ASC, id ASC")` en
   `Track.profiles`. `/profiles/track/{id}/keyset` y `/range` paginan por `kp`, y en una vía de dos
-  tramos ese orden no es el físico (README_API.md §4).
+  tramos ese orden no es el físico (README_API.md §4). `/profiles/filter` sin `sort` sale en ese
+  orden, vía a vía por el id de la vía, y con un `sort` pedido lo lleva detrás de desempate
+  (`ProfileService.inPhysicalOrder`); la ficha de un perfil (`/profiles/{id}/sheet`) cuenta su
+  puesto y sus vecinos con el mismo (`ProfileRepository.findSequenceOfTrack`). Lo fija
+  `ProfileWindowsIT`. Los puntos de acceso, sin `sort`, salen vía a vía por el nombre de la vía y por
+  KP, y con un `sort` pedido lo llevan detrás de desempate (`TrackAccessPointService.inTrackOrder`,
+  sobre el join externo de la vía de su `Specification`). Lo fija `TrackAccessPointServiceIT`.
 - Lo perezoso de una página se carga por lotes de 100 (`hibernate.default_batch_fetch_size`, como en
   `mto-stock` y `mto-maintenance`): una sentencia por cada colección y cada catálogo de la página
   entera. Con lotes de 20, una página de 50 perfiles eran tres por cada uno (32 sentencias; hoy 13).

@@ -1159,7 +1159,7 @@ class ProfileMasterImporterTest {
     }
 
     private static StationMasterRow station(String ep, String name) {
-        return new StationMasterRow(ep, name, 3);
+        return new StationMasterRow(ep, name, null, 3);
     }
 
     /** Sin estaciones -> {@code track(ep, name)}; la cadena vacia tambien vale por comodidad. */

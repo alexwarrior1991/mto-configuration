@@ -31,6 +31,7 @@ public class Station extends CRUDEntity {
     private static final String STATION_SEQUENCE = "Station_seq";
 
     private String name;
+    private String fullName;
     private ExecutionPackage executionPackage;
     private Set<Track> tracks = new HashSet<>();
     private Set<Disconnector> disconnectors = new HashSet<>();
@@ -52,6 +53,16 @@ public class Station extends CRUDEntity {
     @Column(name = "NAME", length = NAME_MAX_LENGTH, nullable = false)
     public String getName() {
         return name;
+    }
+
+    /**
+     * El nombre completo ({@code V34}): {@code name} es el codigo (MOM), que es por el que se la
+     * conoce en el maestro, en las vias, en los seccionadores y en los eventos; este es el que dicen
+     * las listas (Modi'n Merkaz). Opcional, y no identifica nada.
+     */
+    @Column(name = "FULL_NAME", length = NAME_MAX_LENGTH)
+    public String getFullName() {
+        return fullName;
     }
 
     @ManyToOne(fetch = FetchType.LAZY)

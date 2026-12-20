@@ -34,6 +34,7 @@ import org.mockito.quality.Strictness;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 
 import java.util.List;
@@ -85,6 +86,10 @@ class TrackAccessPointServiceTest {
     @Mock
     private Path<Object> trackId;
     @Mock
+    private Path<Object> trackPackage;
+    @Mock
+    private Path<Object> packageId;
+    @Mock
     private Path<Object> kind;
     @Mock
     private Path<Object> side;
@@ -104,6 +109,8 @@ class TrackAccessPointServiceTest {
         doReturn(track).when(root).join("track", JoinType.LEFT);
         doReturn(station).when(root).join("station", JoinType.LEFT);
         doReturn(trackId).when(track).get("id");
+        doReturn(trackPackage).when(track).get("executionPackage");
+        doReturn(packageId).when(trackPackage).get("id");
         doReturn(kind).when(root).get("kind");
         doReturn(side).when(root).get("side");
         doReturn(roadRailAccess).when(root).get("roadRailAccess");
@@ -125,7 +132,7 @@ class TrackAccessPointServiceTest {
         @Test
         @DisplayName("sin filtros no filtra por nada")
         void ausentesNoFiltran() {
-            listWith(new TrackAccessPointFilter(null, null, null, null, null, null, null, null, null));
+            listWith(new TrackAccessPointFilter(null, null, null, null, null, null, null, null, null, null));
 
             verify(cb, never()).equal(any(Expression.class), any(Object.class));
             verify(cb, never()).like(any(), anyString());
@@ -135,7 +142,7 @@ class TrackAccessPointServiceTest {
         @DisplayName("la vía, la clase, el lado, los biviales y el estado filtran cuando vienen, también false")
         void presentesFiltran() {
             listWith(new TrackAccessPointFilter(null, 3L, null, null, TrackAccessPointKind.DEPOT,
-                    TrackAccessPointSide.RIGHT, false, null, false));
+                    TrackAccessPointSide.RIGHT, false, null, false, null));
 
             verify(cb).equal(trackId, 3L);
             verify(cb).equal(kind, TrackAccessPointKind.DEPOT);
@@ -145,9 +152,19 @@ class TrackAccessPointServiceTest {
         }
 
         @Test
+        @DisplayName("el paquete es el de su vía, por su id y sin unir el paquete")
+        void paquetePorId() {
+            listWith(new TrackAccessPointFilter(null, null, null, null, null, null, null, null, null, 7L));
+
+            verify(cb).equal(packageId, 7L);
+            verify(track, never()).join(anyString(), any(JoinType.class));
+            verify(root, never()).join(eq("executionPackage"), any(JoinType.class));
+        }
+
+        @Test
         @DisplayName("la vía y la estación van con join externo, nunca interno")
         void joinsExternos() {
-            listWith(new TrackAccessPointFilter("ACC", null, "VIA", "EST", null, null, null, "ACC", null));
+            listWith(new TrackAccessPointFilter("ACC", null, "VIA", "EST", null, null, null, "ACC", null, null));
 
             verify(root).join("track", JoinType.LEFT);
             verify(root).join("station", JoinType.LEFT);
@@ -158,9 +175,51 @@ class TrackAccessPointServiceTest {
         @Test
         @DisplayName("la búsqueda general mira el nombre, la vía y la estación, sin distinguir mayúsculas")
         void busquedaGeneral() {
-            listWith(new TrackAccessPointFilter(null, null, null, null, null, null, null, "pn", null));
+            listWith(new TrackAccessPointFilter(null, null, null, null, null, null, null, "pn", null, null));
 
             verify(cb, times(3)).like(any(), eq("%PN%"));
+        }
+    }
+
+    @Nested
+    @DisplayName("El orden de la lista")
+    class Orden {
+
+        private Pageable pedido(Pageable pageable) {
+            ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
+            service.getTrackAccessPoints(pageable,
+                    new TrackAccessPointFilter(null, null, null, null, null, null, null, null, null, null));
+            verify(repository).findAll(any(Specification.class), captor.capture());
+            return captor.getValue();
+        }
+
+        @Test
+        @DisplayName("sin orden pedido salen vía a vía, por su nombre, y por KP, con la página pedida")
+        void sinOrdenPorLaVia() {
+            Pageable pageable = pedido(PageRequest.of(2, 20));
+
+            assertThat(pageable.getPageNumber()).isEqualTo(2);
+            assertThat(pageable.getPageSize()).isEqualTo(20);
+            assertThat(pageable.getSort()).isEqualTo(Sort.by(Sort.Order.asc("track.name"),
+                    Sort.Order.asc("track.id"), Sort.Order.asc("kp"), Sort.Order.asc("id")));
+        }
+
+        @Test
+        @DisplayName("un orden pedido va primero y el de la vía desempata, sin repetir lo pedido")
+        void elPedidoPrimero() {
+            Pageable pageable = pedido(PageRequest.of(0, 20, Sort.by(Sort.Order.desc("kp"))));
+
+            assertThat(pageable.getSort()).isEqualTo(Sort.by(Sort.Order.desc("kp"),
+                    Sort.Order.asc("track.name"), Sort.Order.asc("track.id"), Sort.Order.asc("id")));
+        }
+
+        @Test
+        @DisplayName("sin paginar también lleva el orden de la vía")
+        void sinPaginar() {
+            Pageable pageable = pedido(Pageable.unpaged());
+
+            assertThat(pageable.isPaged()).isFalse();
+            assertThat(pageable.getSort()).isEqualTo(TrackAccessPointService.TRACK_ORDER);
         }
     }
 

@@ -153,7 +153,7 @@ class SteadyArmFetchIT {
         List<ProfileDTO> page = profileService.getProfiles(
                 PageRequest.of(0, PROFILES, Sort.by("kp")),
                 new ProfileFilter(null, null, TRACK, null, null, null, null, null, null, null, null, null,
-                        null, null)).getContent();
+                        null, null, null)).getContent();
 
         assertThat(page).hasSize(PROFILES);
         assertArms(page.stream().flatMap(profile -> profile.getCantilevers().stream()).toList(), 2 * PROFILES);

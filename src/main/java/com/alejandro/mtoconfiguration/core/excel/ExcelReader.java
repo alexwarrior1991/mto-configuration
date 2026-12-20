@@ -19,8 +19,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Unica clase del proyecto que conoce Apache POI: convierte un InputStream en el
- * modelo generico {@link ExcelWorkbook}.
+ * Con {@link ExcelWriter}, lo unico del proyecto que conoce Apache POI: convierte un
+ * InputStream en el modelo generico {@link ExcelWorkbook}.
  *
  * <p>Aqui se resuelven de una vez las trampas del formato para que ningun parser
  * tenga que conocerlas:

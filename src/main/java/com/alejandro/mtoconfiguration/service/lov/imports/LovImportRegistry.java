@@ -67,6 +67,15 @@ import java.util.Optional;
 @Component
 public class LovImportRegistry {
 
+    /**
+     * Los catalogos de tipo, los de la hoja {@code TIPOS}: los que {@code Foundation}, {@code Portal}
+     * y {@code AnchorageFoundation} exigen por su codigo en la columna {@code TIPO}.
+     */
+    public static final String FOUNDATION_TYPE = "FoundationType";
+    public static final String PORTAL_TYPE = "PortalType";
+    public static final String ANCHORAGE_FOUNDATION_TYPE = "AnchorageFoundationType";
+    public static final List<String> TYPE_ENTITIES = List.of(FOUNDATION_TYPE, PORTAL_TYPE, ANCHORAGE_FOUNDATION_TYPE);
+
     private final Map<String, LovImportTarget<?, ?>> targets = new LinkedHashMap<>();
 
     @SuppressWarnings("java:S107") // Un parametro por entidad LOV: la alternativa es reflexion.
@@ -92,11 +101,11 @@ public class LovImportRegistry {
             AssemblyConfigurationRepository assemblyConfigurationRepository
     ) {
         // --- Catalogos de tipo. Primero, por la relacion obligatoria.
-        register(new LovImportTarget<>("FoundationType", foundationTypeService,
+        register(new LovImportTarget<>(FOUNDATION_TYPE, foundationTypeService,
                 foundationTypeRepository, FoundationTypeDTO::new, null, null));
-        register(new LovImportTarget<>("PortalType", portalTypeService,
+        register(new LovImportTarget<>(PORTAL_TYPE, portalTypeService,
                 portalTypeRepository, PortalTypeDTO::new, null, null));
-        register(new LovImportTarget<>("AnchorageFoundationType", anchorageFoundationTypeService,
+        register(new LovImportTarget<>(ANCHORAGE_FOUNDATION_TYPE, anchorageFoundationTypeService,
                 anchorageFoundationTypeRepository, AnchorageFoundationTypeDTO::new, null, null));
 
         // --- Entidades LOV del alcance.
@@ -152,5 +161,21 @@ public class LovImportRegistry {
     /** Entidades soportadas, en orden de carga. */
     public List<String> supportedEntities() {
         return List.copyOf(targets.keySet());
+    }
+
+    /** Las de la hoja {@code LOVS}: todas menos los catalogos de tipo, en orden de carga. */
+    public List<String> valueEntities() {
+        return targets.keySet().stream().filter(name -> !TYPE_ENTITIES.contains(name)).toList();
+    }
+
+    /** Las que exigen su {@code TIPO}, en orden de carga. */
+    public List<String> entitiesRequiringType() {
+        return targets.values().stream().filter(LovImportTarget::requiresType).map(LovImportTarget::entityName).toList();
+    }
+
+    /** Las que guardan el numero de plano ({@code N_PLANO}), en orden de carga. */
+    public List<String> entitiesWithDrawingNumber() {
+        return targets.values().stream().filter(LovImportTarget::supportsDrawingNumber)
+                .map(LovImportTarget::entityName).toList();
     }
 }

@@ -2,6 +2,7 @@ package com.alejandro.mtoconfiguration.service.infraestructure;
 
 import com.alejandro.mtoconfiguration.entity.infrastructure.Profile;
 import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.ProfileDTO;
+import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.ProfileSheetDTO;
 import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.filter.ProfileFilter;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -19,4 +20,6 @@ public interface IProfileService {
     List<ProfileDTO> getProfilesByKeyset(Long trackId, BigDecimal lastKp, Long lastId, int pageSize);
 
     List<ProfileDTO> getProfilesByKpRange(Long trackId, BigDecimal startKp, BigDecimal endKp);
+
+    ProfileSheetDTO getSheet(Long id);
 }

@@ -1169,6 +1169,8 @@ def seed_topology(folder, output):
         "#   - una via LARGA atraviesa varias estaciones sin dejar de ser una via, y se",
         "#     declaran en plural: 'stations: [ZIC, BIN, HAD]'. El singular 'station: ZIC'",
         "#     sigue valiendo para la via que solo pasa por una.",
+        "#   - cada estacion del paquete puede decir su nombre completo, el que ensenan",
+        "#     las listas: '- MOM: \"Modi'n Merkaz\"'. La clave (MOM) es su codigo.",
         "#   - 'rows: [primera, ultima]' solo hace falta cuando una hoja lleva mas de un",
         "#     tramo. EP9A / HR Track 1 y HR Track 2 son el caso conocido.",
         "#   - 'skip: motivo' para una hoja que no hay que importar.",
@@ -1223,7 +1225,7 @@ def seed_topology(folder, output):
 SHEETS = {
     "EPS": ["EP", "NOMBRE", "INITIAL_PACKAGE", "LENGTH", "START_DATE", "END_DATE",
             "COMPANY_ID_NUMBER", "ENABLED"],
-    "STATIONS": ["EP", "NOMBRE"],
+    "STATIONS": ["EP", "NOMBRE", "NOMBRE_COMPLETO"],
     "TRACKS": ["EP", "NOMBRE", "ESTACIONES", "ENABLED", "HOJA_ORIGEN", "FILA_INICIO", "FILA_FIN"],
     "PROFILES": ["EP", "VIA", "PROFILE_ID", "KP", "ORDEN", "PROFILE_STATUS",
                  "SECTIONING", "ANCHORAGE", "ANCHORAGE_FOUNDATION", "FOUNDATION",
@@ -1270,6 +1272,10 @@ READ_ME = [
                   "(recalculado sin macros) lo escribe data/tools/arm_angle.py con la misma "
                   "formula; el que la macro no puede calcular (#VALUE!) va vacio."),
     ("SLOT", "1, 2 o 3. Posicion de la mensula dentro del perfil (columnas M1/M2/M3)."),
+    ("STATIONS: NOMBRE / NOMBRE_COMPLETO",
+     "NOMBRE es el codigo de la estacion (MOM), el que usan TRACKS y los seccionadores. "
+     "NOMBRE_COMPLETO es el que ensenan las listas (Modi'n Merkaz); vacio, la estacion se "
+     "queda sin el."),
     ("Un slot sin tipo no sale",
      "Si la celda de tipo de mensula viene vacia o con '-', ahi no hay mensula: el slot "
      "entero se descarta con sus medidas y su brazo, y sale en DESCARTADOS. Un poste sin "
@@ -1559,13 +1565,32 @@ def track_stations(track):
     return nombres
 
 
+def declared_stations(declared):
+    """Las estaciones que declara un paquete, cada una con su nombre completo, si lo dice.
+
+        stations:                       stations: [ZIC, BIN, HAD]
+          - MOM: "Modi'n Merkaz"
+          - PMO                         -> [("MOM", "Modi'n Merkaz"), ("PMO", None)]
+
+    La clave es el codigo, que es lo que nombran las vias (station/stations) y los
+    seccionadores; el valor, el nombre completo que ensenan las listas. Sin valor, o con la
+    entrada como texto suelto, la estacion no lo tiene.
+    """
+    result = []
+    for item in declared.get("stations") or []:
+        pairs = item.items() if isinstance(item, dict) else [(item, None)]
+        for name, full_name in pairs:
+            result.append((squash(name), squash(full_name) or None))
+    return result
+
+
 def check_declared_stations(ep, declared, master: Master):
     """Comprueba que cada via cuelgue de estaciones declaradas en su paquete.
 
     Sin estacion es una respuesta valida y no se toca: una via de tramo entre estaciones
     cuelga del paquete. Se miran TODAS las que declara, que desde V17 pueden ser varias.
     """
-    stations = {squash(name).upper() for name in (declared.get("stations") or []) if squash(name)}
+    stations = {name.upper() for name, _ in declared_stations(declared) if name}
 
     for track in declared.get("tracks") or []:
         if track.get("skip"):
@@ -1665,8 +1690,8 @@ def main():
             "COMPANY_ID_NUMBER": declared.get("company_identification_number", ""),
             "ENABLED": "SI",
         })
-        for station in declared.get("stations") or []:
-            master.stations.append({"EP": ep, "NOMBRE": squash(station)})
+        for name, full_name in declared_stations(declared):
+            master.stations.append({"EP": ep, "NOMBRE": name, "NOMBRE_COMPLETO": full_name})
 
         # Una hoja puede llevar mas de un tramo, asi que se indexa por nombre de hoja.
         by_sheet = collections.defaultdict(list)

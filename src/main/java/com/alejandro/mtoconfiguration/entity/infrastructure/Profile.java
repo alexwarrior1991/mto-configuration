@@ -180,7 +180,10 @@ public class Profile extends CRUDEntity {
         return heightCantileverSupport;
     }
 
-    /** Separación del poste respecto al gálibo, en milímetros. Opcional. */
+    /**
+     * Distancia horizontal del eje de la vía a la cara del poste, en milímetros. Opcional. En el
+     * origen se mueve entre 2.300 y 2.600 en plena vía.
+     */
     @PositiveOrZero
     @Digits(integer = POLE_GAUGE_LOCATION_INTEGER_DIGITS, fraction = POLE_GAUGE_LOCATION_FRACTION_DIGITS)
     @Column(name = "POLE_GAUGE_LOCATION",
@@ -191,11 +194,15 @@ public class Profile extends CRUDEntity {
     }
 
     /**
-     * Distancia entre el carril y el poste, en milímetros.
+     * Desnivel entre la cabeza del carril y la base del soporte, en milímetros ("Rail-Pole
+     * Distance" del maestro; el 550 de la sección tipo del OCS).
      *
      * <p><b>Lleva signo a propósito</b>, y por eso es la única de las tres sin
-     * {@code @PositiveOrZero}: indica a qué lado de la vía queda el poste. En el origen va de
-     * -6.290 a 9.125.
+     * {@code @PositiveOrZero}: positivo, la base queda por debajo del carril (un mástil, de 450 a
+     * 970 en el origen); negativo, por encima (un soporte de túnel o de muro, en torno a -5.000, con
+     * {@code heightCantileverSupport} de unos 200). <b>No dice a qué lado de la vía está el poste</b>:
+     * el maestro no trae ese dato. La línea RUBI lo rellena con su "Implantação", que es otra cosa
+     * (una distancia horizontal, de 1.500 a 6.730).
      */
     @Digits(integer = RAIL_POLE_DISTANCE_INTEGER_DIGITS, fraction = RAIL_POLE_DISTANCE_FRACTION_DIGITS)
     @Column(name = "RAIL_POLE_DISTANCE",
