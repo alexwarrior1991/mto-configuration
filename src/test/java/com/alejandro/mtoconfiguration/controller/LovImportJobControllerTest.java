@@ -2,6 +2,7 @@ package com.alejandro.mtoconfiguration.controller;
 
 import com.alejandro.mtoconfiguration.configuration.security.KeycloakJwtAuthenticationConverter;
 import com.alejandro.mtoconfiguration.controller.synchronous.lov.LovImportJobController;
+import com.alejandro.mtoconfiguration.core.excel.ImportTemplateWriter;
 import com.alejandro.mtoconfiguration.core.exception.RestExceptionHandler;
 import com.alejandro.mtoconfiguration.core.exception.web.ApiErrorConfiguration;
 import com.alejandro.mtoconfiguration.core.exception.web.ErrorCatalog;
@@ -13,6 +14,7 @@ import com.alejandro.mtoconfiguration.model.synchronous.lov.imports.LovImportJob
 import com.alejandro.mtoconfiguration.service.infraestructure.jobs.LovImportJobResponseMapper;
 import com.alejandro.mtoconfiguration.service.infraestructure.jobs.LovImportJobService;
 import com.alejandro.mtoconfiguration.service.infraestructure.jobs.LovImportJobSubmission;
+import com.alejandro.mtoconfiguration.service.lov.imports.LovMasterTemplate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -41,7 +43,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -88,6 +92,8 @@ class LovImportJobControllerTest {
     private LovImportJobService lovImportJobService;
     @MockitoBean
     private LovImportJobResponseMapper responseMapper;
+    @MockitoBean
+    private LovMasterTemplate lovMasterTemplate;
 
     @BeforeEach
     void setUp() {
@@ -163,6 +169,20 @@ class LovImportJobControllerTest {
                         .file(new MockMultipartFile("file", "lov-master.xlsx",
                                 "application/vnd.ms-excel.sheet.macroEnabled.12", new byte[0])))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("la plantilla del catálogo se descarga como .xlsx adjunto, sin crear ningún trabajo")
+    void plantillaDeImportacion() throws Exception {
+        byte[] workbook = {0x50, 0x4b, 0x03, 0x04};
+        when(lovMasterTemplate.workbook()).thenReturn(workbook);
+
+        mockMvc.perform(get(JOBS + "/import/template"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(ImportTemplateWriter.XLSX_CONTENT_TYPE))
+                .andExpect(header().string("Content-Disposition",
+                        "attachment; filename=\"" + LovMasterTemplate.FILE_NAME + "\""))
+                .andExpect(content().bytes(workbook));
     }
 
     private MockMultipartFile master() {

@@ -2,11 +2,15 @@ package com.alejandro.mtoconfiguration.controller.synchronous.infraestructure;
 
 import com.alejandro.mtoconfiguration.controller.commons.ApiConstants;
 import com.alejandro.mtoconfiguration.controller.commons.ApiResponsesStandard;
+import com.alejandro.mtoconfiguration.controller.commons.XlsxDownload;
 import com.alejandro.mtoconfiguration.entity.jobs.AsyncJob;
 import com.alejandro.mtoconfiguration.enums.jobs.JobStatus;
 import com.alejandro.mtoconfiguration.enums.jobs.JobType;
 import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.ProfileDTO;
+import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.jobs.ProfileExportFormatResponse;
 import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.jobs.ProfileJobResponse;
+import com.alejandro.mtoconfiguration.service.infraestructure.ProfileExportService;
+import com.alejandro.mtoconfiguration.service.infraestructure.imports.ProfileMasterTemplate;
 import com.alejandro.mtoconfiguration.service.infraestructure.jobs.ProfileImportJobService;
 import com.alejandro.mtoconfiguration.service.infraestructure.jobs.ProfileImportJobSubmission;
 import com.alejandro.mtoconfiguration.service.infraestructure.jobs.ProfileJobFiles;
@@ -84,6 +88,8 @@ public class ProfileJobController {
     private final ProfileImportJobService profileImportJobService;
     private final ProfileJobResponseMapper responseMapper;
     private final ProfileJobFiles profileJobFiles;
+    private final ProfileExportService profileExportService;
+    private final ProfileMasterTemplate profileMasterTemplate;
 
     @PostMapping("/export")
     @Operation(
@@ -104,6 +110,32 @@ public class ProfileJobController {
             @RequestParam(defaultValue = "basic") String mapperType
     ) {
         return respond(profileJobService.submitExport(trackId, mapperType));
+    }
+
+    @GetMapping("/export/formats")
+    @Operation(
+            summary = "Describe the export formats",
+            description = """
+                    What each mapperType of the export writes: its columns in file order, what each one
+                    carries with an example, and how the CSV is written (separator, encoding, header,
+                    missing value, row order). The basic format comes first and is the default one."""
+    )
+    @ApiResponse(responseCode = ApiConstants.CODE_200, description = ApiConstants.DESC_200)
+    public ResponseEntity<List<ProfileExportFormatResponse>> exportFormats() {
+        return ResponseEntity.ok(profileExportService.describeFormats());
+    }
+
+    @GetMapping("/import/template")
+    @Operation(
+            summary = "Download the profile master template",
+            description = """
+                    An .xlsx with an INSTRUCCIONES sheet (how to fill it in, the sheets in load order and
+                    every column with whether it is required, its format, what it is and an example) and
+                    one empty sheet per data sheet, with its header. Importing it untouched loads nothing."""
+    )
+    @ApiResponse(responseCode = ApiConstants.CODE_200, description = "The template workbook.")
+    public ResponseEntity<byte[]> importTemplate() {
+        return XlsxDownload.of(profileMasterTemplate.workbook(), ProfileMasterTemplate.FILE_NAME);
     }
 
     @PostMapping("/bulk-create")

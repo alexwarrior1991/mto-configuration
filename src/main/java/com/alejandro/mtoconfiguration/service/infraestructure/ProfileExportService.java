@@ -2,6 +2,7 @@ package com.alejandro.mtoconfiguration.service.infraestructure;
 
 import com.alejandro.mtoconfiguration.entity.infrastructure.Profile;
 import com.alejandro.mtoconfiguration.entity.lov.Sectioning;
+import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.jobs.ProfileExportFormatResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
@@ -12,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.List;
 import java.util.StringJoiner;
 import java.util.stream.Collectors;
 import java.util.function.Consumer;
@@ -111,16 +113,82 @@ public class ProfileExportService {
         };
     }
 
-    /** Cabecera del CSV para el formato pedido. */
+    /**
+     * Cabecera del CSV para el formato pedido: los nombres de las columnas de su descripcion
+     * ({@link #describeFormats()}), que asi no puede decir otras columnas que las que se escriben.
+     */
     public String resolveHeader(String mapperType) {
-        return switch (normalize(mapperType)) {
-            case MAPPER_TECHNICAL -> String.join(CSV_SEPARATOR,
-                    "profileId", "kp", "foundation", "poleType");
-            case MAPPER_DEFAULT -> String.join(CSV_SEPARATOR,
-                    "id", "profileId", "kp", "track", "profileStatus", "foundation",
-                    "poleType", "portal", "sectionings");
-            default -> String.join(CSV_SEPARATOR, "profileId", "kp", "track");
-        };
+        return FORMATS.stream()
+                .filter(format -> format.name().equals(resolveMapperName(mapperType)))
+                .findFirst()
+                .orElseThrow()
+                .columns().stream()
+                .map(ProfileExportFormatResponse.Column::name)
+                .collect(Collectors.joining(CSV_SEPARATOR));
+    }
+
+    /**
+     * Lo que contiene cada formato ({@code GET /profiles/jobs/export/formats}), el basico primero:
+     * sus columnas en el orden del fichero, con lo que lleva cada una y un ejemplo, y como se
+     * escribe el fichero.
+     */
+    public List<ProfileExportFormatResponse> describeFormats() {
+        return FORMATS;
+    }
+
+    // --- LO QUE CONTIENE CADA FORMATO ---
+
+    private static final String MISSING = "N/A";
+
+    private static final ProfileExportFormatResponse.Column ID = column("id",
+            "Identificador interno del perfil en mto-configuration.", "1042");
+    private static final ProfileExportFormatResponse.Column PROFILE_ID = column("profileId",
+            "Identificador del poste, como en el plano.", "17-1.20");
+    private static final ProfileExportFormatResponse.Column KP = column("kp",
+            "Punto kilométrico en metros, con punto decimal y tres decimales (17+858 es 17858.000). Con signo: un "
+                    + "poste de antes del origen sale en negativo.", "17858.000");
+    private static final ProfileExportFormatResponse.Column TRACK = column("track",
+            "Nombre de la vía.", "TRACK 1");
+
+    private static final List<ProfileExportFormatResponse> FORMATS = List.of(
+            format(MAPPER_BASIC, "Básico",
+                    "El perfil, su KP y su vía: lo justo para localizar cada poste.", true,
+                    List.of(PROFILE_ID, KP, TRACK)),
+            format(MAPPER_DEFAULT, "Completo",
+                    "Todo lo que dice el catálogo del perfil: su estado, su cimentación, su poste, su pórtico y "
+                            + "sus seccionamientos.", false,
+                    List.of(ID, PROFILE_ID, KP, TRACK,
+                            column("profileStatus", "Descripción del estado del perfil.", "PROFILE_STATUS_DEFINITIVE"),
+                            column("foundation", "Descripción de la cimentación.", "Pole foundation C4R"),
+                            column("poleType", "Código del tipo de poste.", "HEB-260"),
+                            column("portal", "Código del pórtico.", "B7"),
+                            column("sectionings", "Códigos de sus seccionamientos, separados por un espacio.",
+                                    "A/S P50(CS)"))),
+            format(MAPPER_TECHNICAL, "Técnico",
+                    "Lo que hace falta para montar el poste: su cimentación y su tipo, por su código.", false,
+                    List.of(PROFILE_ID, KP,
+                            column("foundation", "Código de la cimentación.", "C4R"),
+                            column("poleType", "Código del tipo de poste.", "HEB-260"))));
+
+    private static ProfileExportFormatResponse.Column column(String name, String description, String example) {
+        return new ProfileExportFormatResponse.Column(name, description, example);
+    }
+
+    private static ProfileExportFormatResponse format(String name, String title, String summary,
+                                                      boolean defaultFormat,
+                                                      List<ProfileExportFormatResponse.Column> columns) {
+        String header = columns.stream().map(ProfileExportFormatResponse.Column::name)
+                .collect(Collectors.joining(CSV_SEPARATOR));
+        String example = columns.stream().map(ProfileExportFormatResponse.Column::example)
+                .collect(Collectors.joining(CSV_SEPARATOR));
+        return new ProfileExportFormatResponse(name, title, summary, defaultFormat, columns,
+                "CSV (.csv)", CSV_SEPARATOR, "UTF-8, sin BOM", true, MISSING,
+                "Un perfil por línea, en el orden de la vía: por KP, de menor a mayor.",
+                header + "\n" + example,
+                List.of("Los valores van sin comillas.",
+                        "Un dato que el perfil no tiene sale como " + MISSING + ".",
+                        "Para abrirlo en Excel con los acentos bien: Datos > Desde texto/CSV, origen UTF-8 y "
+                                + "delimitador punto y coma."));
     }
 
     /** Nombre canonico del formato, para guardarlo en el trabajo y devolverlo en la respuesta. */
@@ -162,14 +230,14 @@ public class ProfileExportService {
             sj.add(p.getId().toString());
             sj.add(p.getProfileId());
             sj.add(p.getKp().toString());
-            sj.add(p.getTrack() != null ? p.getTrack().getName() : "N/A");
-            sj.add(p.getProfileStatus() != null ? p.getProfileStatus().getDescription() : "N/A");
-            sj.add(p.getFoundation() != null ? p.getFoundation().getDescription() : "N/A");
-            sj.add(p.getPoleType() != null ? p.getPoleType().getCode() : "N/A");
-            sj.add(p.getPortal() != null ? p.getPortal().getCode() : "N/A");
+            sj.add(p.getTrack() != null ? p.getTrack().getName() : MISSING);
+            sj.add(p.getProfileStatus() != null ? p.getProfileStatus().getDescription() : MISSING);
+            sj.add(p.getFoundation() != null ? p.getFoundation().getDescription() : MISSING);
+            sj.add(p.getPoleType() != null ? p.getPoleType().getCode() : MISSING);
+            sj.add(p.getPortal() != null ? p.getPortal().getCode() : MISSING);
             // Una sola columna con todos los codigos: anadir columnas la haria depender del
             // perfil con mas seccionamientos, y el CSV dejaria de tener ancho fijo.
-            sj.add(p.getSectionings() == null || p.getSectionings().isEmpty() ? "N/A"
+            sj.add(p.getSectionings() == null || p.getSectionings().isEmpty() ? MISSING
                     : p.getSectionings().stream().map(each -> each.getCode())
                             .collect(Collectors.joining(" ")));
             return sj.toString();
@@ -183,7 +251,7 @@ public class ProfileExportService {
         return p -> {
             return p.getProfileId() + CSV_SEPARATOR +
                     p.getKp() + CSV_SEPARATOR +
-                    (p.getTrack() != null ? p.getTrack().getName() : "N/A");
+                    (p.getTrack() != null ? p.getTrack().getName() : MISSING);
         };
     }
 
@@ -196,8 +264,8 @@ public class ProfileExportService {
             sb.append(p.getProfileId()).append(CSV_SEPARATOR);
             sb.append(p.getKp()).append(CSV_SEPARATOR);
             // Evitamos llamar a MasterDataService aquí, usamos lo que ya tiene la entidad
-            sb.append(p.getFoundation() != null ? p.getFoundation().getCode() : "N/A").append(CSV_SEPARATOR);
-            sb.append(p.getPoleType() != null ? p.getPoleType().getCode() : "N/A");
+            sb.append(p.getFoundation() != null ? p.getFoundation().getCode() : MISSING).append(CSV_SEPARATOR);
+            sb.append(p.getPoleType() != null ? p.getPoleType().getCode() : MISSING);
             return sb.toString();
         };
     }

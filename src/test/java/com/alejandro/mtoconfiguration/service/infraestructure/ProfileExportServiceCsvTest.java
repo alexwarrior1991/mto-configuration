@@ -1,9 +1,15 @@
 package com.alejandro.mtoconfiguration.service.infraestructure;
 
 import com.alejandro.mtoconfiguration.entity.infrastructure.Profile;
+import com.alejandro.mtoconfiguration.entity.infrastructure.Track;
+import com.alejandro.mtoconfiguration.entity.lov.Foundation;
+import com.alejandro.mtoconfiguration.entity.lov.PoleType;
+import com.alejandro.mtoconfiguration.entity.lov.Portal;
+import com.alejandro.mtoconfiguration.entity.lov.ProfileStatus;
 import com.alejandro.mtoconfiguration.entity.lov.Sectioning;
-import java.util.LinkedHashSet;
+import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.jobs.ProfileExportFormatResponse;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
@@ -17,6 +23,7 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
@@ -170,5 +177,95 @@ class ProfileExportServiceCsvTest {
         profile.setKp(new BigDecimal("1.000"));
 
         assertThat(service().getDefaultMapper().apply(profile)).endsWith(";N/A");
+    }
+
+    /**
+     * Lo que las dos aplicaciones enseñan al elegir un formato sale de la misma definicion que la
+     * cabecera: lo que dice cada formato es, columna a columna y en su orden, lo que escribe.
+     */
+    @Nested
+    @DisplayName("Lo que contiene cada formato")
+    class LoQueContieneCadaFormato {
+
+        private Profile fullProfile() {
+            Track track = new Track();
+            track.setName("TRACK 1");
+            ProfileStatus status = new ProfileStatus();
+            status.setDescription("PROFILE_STATUS_DEFINITIVE");
+            Foundation foundation = new Foundation();
+            foundation.setCode("C4R");
+            foundation.setDescription("Pole foundation C4R");
+            PoleType poleType = new PoleType();
+            poleType.setCode("HEB-260");
+            Portal portal = new Portal();
+            portal.setCode("B7");
+            Sectioning sectioning = new Sectioning();
+            sectioning.setId(1L);
+            sectioning.setCode("A/S");
+
+            Profile profile = new Profile();
+            profile.setId(1042L);
+            profile.setProfileId("17-1.20");
+            profile.setKp(new BigDecimal("17858.000"));
+            profile.setTrack(track);
+            profile.setProfileStatus(status);
+            profile.setFoundation(foundation);
+            profile.setPoleType(poleType);
+            profile.setPortal(portal);
+            profile.getSectionings().add(sectioning);
+            return profile;
+        }
+
+        @Test
+        @DisplayName("son los tres que se pueden pedir, el básico primero y por defecto")
+        void losTresFormatos() {
+            List<ProfileExportFormatResponse> formats = service().describeFormats();
+
+            assertThat(formats).extracting(ProfileExportFormatResponse::name)
+                    .containsExactly(ProfileExportService.MAPPER_BASIC, ProfileExportService.MAPPER_DEFAULT,
+                            ProfileExportService.MAPPER_TECHNICAL);
+            assertThat(formats).filteredOn(ProfileExportFormatResponse::defaultFormat)
+                    .singleElement().extracting(ProfileExportFormatResponse::name)
+                    .isEqualTo(service().resolveMapperName(null));
+            assertThat(formats).allSatisfy(format -> {
+                assertThat(format.title()).isNotBlank();
+                assertThat(format.summary()).isNotBlank();
+                assertThat(format.separator()).isEqualTo(";");
+                assertThat(format.missingValue()).isEqualTo("N/A");
+                assertThat(format.headerRow()).isTrue();
+                assertThat(format.columns()).allSatisfy(column -> {
+                    assertThat(column.description()).isNotBlank();
+                    assertThat(column.example()).isNotBlank();
+                });
+            });
+        }
+
+        @Test
+        @DisplayName("sus columnas son la cabecera que se escribe, y su ejemplo empieza por ella")
+        void lasColumnasSonLaCabecera() {
+            ProfileExportService service = service();
+            for (ProfileExportFormatResponse format : service.describeFormats()) {
+                String header = String.join(";", format.columns().stream()
+                        .map(ProfileExportFormatResponse.Column::name).toList());
+                assertThat(service.resolveHeader(format.name())).as(format.name()).isEqualTo(header);
+                String[] sample = format.sample().split("\n");
+                assertThat(sample).as(format.name()).hasSize(2);
+                assertThat(sample[0]).as(format.name()).isEqualTo(header);
+            }
+        }
+
+        @Test
+        @DisplayName("cada formato escribe tantos valores como columnas dice, en su orden")
+        void escribeLoQueDice() {
+            ProfileExportService service = service();
+            Profile profile = fullProfile();
+            for (ProfileExportFormatResponse format : service.describeFormats()) {
+                String line = service.resolveMapper(format.name()).apply(profile);
+                assertThat(line.split(";", -1)).as(format.name()).hasSize(format.columns().size());
+            }
+            assertThat(service.getDefaultMapper().apply(profile))
+                    .isEqualTo("1042;17-1.20;17858.000;TRACK 1;PROFILE_STATUS_DEFINITIVE;Pole foundation C4R;HEB-260;B7;A/S");
+            assertThat(service.getTechnicalMapper().apply(profile)).isEqualTo("17-1.20;17858.000;C4R;HEB-260");
+        }
     }
 }

@@ -24,6 +24,12 @@ data/
 Los dos maestros son lo único que lee la aplicación: los workbooks no los abre nunca.
 El de LOVs va **primero**, porque los perfiles referencian sus códigos.
 
+Quien prepare uno a mano, sin estos generadores, tiene su plantilla en Trabajos de las dos
+aplicaciones (`GET /profiles/jobs/import/template` y `GET /lovs/jobs/import/template`): las mismas
+hojas y columnas que estos maestros, sin las informativas (`HOJA_ORIGEN`, `FILA_ORIGEN`, `REVISAR`…,
+que el importador no lee), con una hoja de instrucciones delante (README_ASYNC_JOBS.md, *Plantillas
+de importación y formatos de exportación*).
+
 El resto de este documento describe el catálogo de LOVs. El maestro de perfiles tiene
 su propia sección más abajo, y el seccionamiento sacado del plano DXF, la suya al final.
 

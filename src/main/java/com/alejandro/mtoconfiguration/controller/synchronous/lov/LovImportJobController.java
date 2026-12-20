@@ -2,6 +2,7 @@ package com.alejandro.mtoconfiguration.controller.synchronous.lov;
 
 import com.alejandro.mtoconfiguration.configuration.security.SecurityRoles;
 import com.alejandro.mtoconfiguration.controller.commons.ApiConstants;
+import com.alejandro.mtoconfiguration.controller.commons.XlsxDownload;
 import com.alejandro.mtoconfiguration.entity.jobs.AsyncJob;
 import com.alejandro.mtoconfiguration.enums.jobs.JobStatus;
 import com.alejandro.mtoconfiguration.enums.jobs.JobType;
@@ -9,6 +10,7 @@ import com.alejandro.mtoconfiguration.model.synchronous.lov.imports.LovImportJob
 import com.alejandro.mtoconfiguration.service.infraestructure.jobs.LovImportJobResponseMapper;
 import com.alejandro.mtoconfiguration.service.infraestructure.jobs.LovImportJobService;
 import com.alejandro.mtoconfiguration.service.infraestructure.jobs.LovImportJobSubmission;
+import com.alejandro.mtoconfiguration.service.lov.imports.LovMasterTemplate;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -69,6 +71,7 @@ public class LovImportJobController {
 
     private final LovImportJobService lovImportJobService;
     private final LovImportJobResponseMapper responseMapper;
+    private final LovMasterTemplate lovMasterTemplate;
 
     @PostMapping(path = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize("hasRole('" + SecurityRoles.LOV_MANAGE + "')")
@@ -99,6 +102,20 @@ public class LovImportJobController {
                 file.getOriginalFilename(), content.length, dryRun);
 
         return respond(lovImportJobService.submit(content, dryRun));
+    }
+
+    @GetMapping("/import/template")
+    @Operation(
+            summary = "Download the LOV master template",
+            description = """
+                    An .xlsx with an INSTRUCCIONES sheet (how to fill it in, the two sheets and every column
+                    with whether it is required, its format, what it is and an example) and the empty TIPOS and
+                    LOVS sheets, with their header. Reading it needs CONFIG_READ only: importing still needs
+                    CONFIG_IMPORT and LOV_MANAGE."""
+    )
+    @ApiResponse(responseCode = ApiConstants.CODE_200, description = "The template workbook.")
+    public ResponseEntity<byte[]> importTemplate() {
+        return XlsxDownload.of(lovMasterTemplate.workbook(), LovMasterTemplate.FILE_NAME);
     }
 
     @GetMapping("/{jobId}")
