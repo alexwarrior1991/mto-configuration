@@ -111,6 +111,37 @@ class TrackSchematicServiceTest {
         return lov;
     }
 
+    private static Disconnector seccionadorDe(Station station, Long id) {
+        Disconnector disconnector = new Disconnector();
+        disconnector.setId(id);
+        disconnector.setName("SEC-" + id);
+        disconnector.setStation(station);
+        return disconnector;
+    }
+
+    private static SectionInsulator aisladorDe(Station station, Long id, String kp, Track track, Track connectedTrack) {
+        SectionInsulator insulator = new SectionInsulator();
+        insulator.setId(id);
+        insulator.setName("AIS-" + id);
+        insulator.setKp(new BigDecimal(kp));
+        insulator.setInstallationType(connectedTrack == null
+                ? SectionInsulatorInstallationType.IN_TRACK : SectionInsulatorInstallationType.TRACK_CONNECTION);
+        insulator.setEnabled(true);
+        insulator.setStation(station);
+        insulator.setTrack(track);
+        insulator.setConnectedTrack(connectedTrack);
+        return insulator;
+    }
+
+    private static SectionInsulatorSwitch aguja(Long id, String kp, Track track) {
+        SectionInsulatorSwitch aguja = new SectionInsulatorSwitch();
+        aguja.setId(id);
+        aguja.setCode("W" + id);
+        aguja.setKp(new BigDecimal(kp));
+        aguja.setTrack(track);
+        return aguja;
+    }
+
     private static Station station(Long id, String name) {
         Station station = new Station();
         station.setId(id);
@@ -425,6 +456,79 @@ class TrackSchematicServiceTest {
                     new StationZone("ATOCHA", null, "8.500", "20.000"),
                     new StationZone("NUEVOS", "Nuevos Ministerios", "25.000", "30.000"),
                     new StationZone("CHAMARTIN", null, null, null));
+        }
+
+        @Test
+        @DisplayName("con dos kilometraciones va de lo primero a lo ultimo a lo largo de la via, sin mezclar una con otra")
+        void dosKilometraciones() {
+            Profile a = profile(91L, "8-1.27", "7900", 1, via1);
+            Profile b = profile(92L, "8-1.28", "7950", 2, via1);
+            Profile c = profile(93L, "0-1.30", "270", 3, via1);
+            Profile d = profile(94L, "0-1.31", "320", 4, via1);
+            Profile e = profile(95L, "0-1.32", "370", 5, via1);
+            b.addDisconnector(seccionadorDe(atocha, 96L));
+            SectionInsulator aislador = aisladorDe(atocha, 97L, "300", via1, via2);
+            aislador.addSwitch(aguja(98L, "345", via1));
+            when(profileRepository.findForSchematic(3L)).thenReturn(List.of(a, b, c, d, e));
+            when(sectionInsulatorRepository.findForSchematic(3L)).thenReturn(List.of(aislador));
+
+            assertThat(service.getSchematic(3L).stationZones()).as("del 7950, antes del salto, al 345, despues de el")
+                    .containsExactly(new StationZone("ATOCHA", null, "7950", "345"),
+                            new StationZone("CHAMARTIN", null, null, null));
+        }
+
+        @Test
+        @DisplayName("lo que no cae en la kilometracion de la via no cuenta: un aislador con el KP de la via principal")
+        void fueraDeLaKilometracion() {
+            Profile a = profile(91L, "0-1M.01", "20", 1, via1);
+            Profile b = profile(92L, "0-1M.02", "60", 2, via1);
+            Profile c = profile(93L, "0-1M.03", "100", 3, via1);
+            a.addDisconnector(seccionadorDe(atocha, 96L));
+            SectionInsulator aislador = aisladorDe(atocha, 97L, "7174", via2, via1);
+            aislador.addSwitch(aguja(98L, "7221", via1));
+            Disconnector sinPoste = seccionadorDe(atocha, 99L);
+            sinPoste.setKp(new BigDecimal("90"));
+            when(profileRepository.findForSchematic(3L)).thenReturn(List.of(a, b, c));
+            when(sectionInsulatorRepository.findForSchematic(3L)).thenReturn(List.of(aislador));
+            when(disconnectorRepository.findWithoutPoleForSchematic(3L)).thenReturn(List.of(sinPoste));
+
+            assertThat(service.getSchematic(3L).stationZones().getFirst())
+                    .isEqualTo(new StationZone("ATOCHA", null, "20", "90"));
+        }
+
+        @Test
+        @DisplayName("en la via conectada, un aislador lejos de su aguja en ella cuenta por la aguja, no por su KP")
+        void aisladorDeLaViaConectada() {
+            SectionInsulator aislador = aisladorDe(atocha, 97L, "400", via2, via1);
+            aislador.addSwitch(aguja(98L, "15.5", via1));
+            aislador.addSwitch(aguja(99L, "400", via2));
+            p2.disconnectorsByName().getFirst().setStation(null);
+            when(sectionInsulatorRepository.findForSchematic(3L)).thenReturn(List.of(aislador));
+
+            assertThat(service.getSchematic(3L).stationZones().getFirst())
+                    .as("el 400 cae a 380 m del ultimo poste, pero es de la otra via: su aguja aqui esta en el 15.5")
+                    .isEqualTo(new StationZone("ATOCHA", null, "15.5", "15.5"));
+        }
+
+        @Test
+        @DisplayName("una estacion con sus dos cabeceras a mas de un kilometro va de una a otra")
+        void dosCabeceras() {
+            Profile a = profile(91L, "P-0", "0", 1, via1);
+            Profile b = profile(92L, "P-900", "900", 2, via1);
+            Profile c = profile(93L, "P-1800", "1800", 3, via1);
+            Profile d = profile(94L, "P-2700", "2700", 4, via1);
+            a.addDisconnector(seccionadorDe(atocha, 96L));
+            TrackAccessPoint acceso = new TrackAccessPoint();
+            acceso.setId(80L);
+            acceso.setStation(atocha);
+            acceso.setKp(new BigDecimal("2700"));
+            when(profileRepository.findForSchematic(3L)).thenReturn(List.of(a, b, c, d));
+            when(sectionInsulatorRepository.findForSchematic(3L))
+                    .thenReturn(List.of(aisladorDe(atocha, 97L, "1850", via1, null)));
+            when(trackAccessPointRepository.findWithStationForSchematic(3L)).thenReturn(List.of(acceso));
+
+            assertThat(service.getSchematic(3L).stationZones().getFirst())
+                    .isEqualTo(new StationZone("ATOCHA", null, "0", "2700"));
         }
 
         @Test

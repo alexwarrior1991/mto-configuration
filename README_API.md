@@ -1029,9 +1029,22 @@ Una vía sin perfiles devuelve las listas vacías; una vía inexistente, `404 NO
 `stationZones` dice **dónde está cada estación en esta vía**, para pintarla sobre el esquema. Una
 estación no tiene KP en el modelo, así que el tramo sale de lo que se sabe suyo en la vía: el KP del
 poste de cada uno de sus seccionadores (o el suyo, si no está en un poste), el de cada uno de sus
-aisladores y el de cada uno de sus puntos de acceso a la vía; `fromKp` es el menor y `toKp` el mayor
-(los dos iguales si solo hay uno). Entran las estaciones de la vía (`stations`) y las de cualquier
-cosa que esté en ella. Las que se pueden situar van primero, por `fromKp`; detrás, por su nombre, las
+aisladores y de sus agujas en esta vía, y el de cada uno de sus puntos de acceso a la vía. Todo se
+pone **a lo largo de la vía**, en el orden de sus perfiles, y solo cuenta lo que cae en su
+kilometración:
+
+- un KP cae en el vano más corto que lo contiene, o a 500 m como mucho antes del primer perfil o
+  después del último; un tramo de más de 1.000 m entre dos perfiles seguidos no es un vano sino un
+  cambio de kilometración (la TRACK 1 del EP11A salta del 17+967 al -0+077.96), no contiene nada y no
+  suma a lo largo de la vía;
+- en la vía conectada, un aislador cuenta por sus agujas en ella, y por su KP solo si está a 300 m
+  como mucho de una: en una vía de estación con su kilometración propia, su KP es el de la vía
+  principal y la estiraba kilómetros.
+
+`fromKp` es el KP de lo primero en el orden de la vía y `toKp` el de lo último (los dos iguales si solo
+hay uno): en una vía que decrece `toKp` es menor, y en una con dos kilometraciones, uno puede ser de
+cada una. Entran las estaciones de la vía (`stations`) y las de cualquier cosa que esté en ella. Las
+que se pueden situar van primero, por dónde empiezan a lo largo de la vía; detrás, por su nombre, las
 que no, sin `fromKp` ni `toKp`. `fullName` (`V34`) solo viaja si la estación lo tiene. Una vía sin
 estaciones devuelve la lista vacía. Una entrada cacheada antes de esta clave no la trae: el cliente
 la lee como vacía hasta que se vacíe la caché, con la siguiente escritura o a las 6 h.
