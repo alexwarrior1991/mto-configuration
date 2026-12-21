@@ -293,6 +293,33 @@ class ProfileMasterImportIT {
         assertThat(trackRepository.count()).isEqualTo(tracksAfterFirst);
     }
 
+    /**
+     * Una base cargada con un maestro anterior a {@code V34} tiene sus estaciones sin nombre completo,
+     * y reimportar el maestro de ahora, que trae {@code NOMBRE_COMPLETO}, tiene que ponerselo: es como se
+     * rellena un entorno que ya existia. La estacion se modifica, no se crea otra.
+     */
+    @Test
+    @DisplayName("reimportar con NOMBRE_COMPLETO lo pone en las estaciones cargadas sin el")
+    void reimportarPoneElNombreCompleto() throws IOException {
+        importLovMaster();
+        Map<String, List<String[]>> hojas = new LinkedHashMap<>(maestroConSeccionadores());
+        ProfileImportReport antiguo = importer.importFrom(workbook(hojas), false);
+        assertThat(antiguo.getFailed()).as("%s", desglose(antiguo)).isZero();
+        assertThat(jdbcTemplate.queryForList("select full_name from station where name = 'STA IT'", String.class))
+                .containsExactly((String) null);
+
+        hojas.put(ProfileMasterParser.STATIONS_SHEET, List.of(
+                new String[]{"EP", "NOMBRE", "NOMBRE_COMPLETO"},
+                new String[]{"EPIT", "STA IT", "Estacion de la prueba"}));
+        ProfileImportReport nuevo = importer.importFrom(workbook(hojas), false);
+
+        assertThat(nuevo.getFailed()).as("%s", desglose(nuevo)).isZero();
+        assertThat(nuevo.outcomeOf(ProfileImportReport.STATION).getUpdated()).as("%s", desglose(nuevo)).isEqualTo(1);
+        assertThat(nuevo.outcomeOf(ProfileImportReport.STATION).getCreated()).as("%s", desglose(nuevo)).isZero();
+        assertThat(jdbcTemplate.queryForList("select full_name from station where name = 'STA IT'", String.class))
+                .containsExactly("Estacion de la prueba");
+    }
+
     @Test
     @DisplayName("la simulacion no escribe nada")
     void laSimulacionNoEscribe() throws IOException {

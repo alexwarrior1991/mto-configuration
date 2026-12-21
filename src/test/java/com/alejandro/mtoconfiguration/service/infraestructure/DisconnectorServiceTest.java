@@ -2,7 +2,9 @@ package com.alejandro.mtoconfiguration.service.infraestructure;
 
 import com.alejandro.mtoconfiguration.business.infrastructure.DisconnectorBusiness;
 import com.alejandro.mtoconfiguration.entity.infrastructure.Disconnector;
+import com.alejandro.mtoconfiguration.entity.infrastructure.Profile;
 import com.alejandro.mtoconfiguration.entity.infrastructure.Station;
+import com.alejandro.mtoconfiguration.entity.infrastructure.Track;
 import com.alejandro.mtoconfiguration.entity.lov.DisconnectorFunction;
 import com.alejandro.mtoconfiguration.mapper.infraestructure.DisconnectorMapper;
 import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.filter.DisconnectorFilter;
@@ -22,6 +24,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Answers;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.Mock;
@@ -105,7 +108,7 @@ class DisconnectorServiceTest {
     }
 
     private static DisconnectorFilter onLoad(Boolean onLoad) {
-        return new DisconnectorFilter(null, null, null, null, onLoad);
+        return new DisconnectorFilter(null, null, null, null, onLoad, null);
     }
 
     @Test
@@ -135,11 +138,43 @@ class DisconnectorServiceTest {
     @Test
     @DisplayName("la estacion y la funcion van con join externo, nunca interno")
     void joinsExternos() {
-        listWith(new DisconnectorFilter("SEC", "HER", "Disc", "HER", null));
+        listWith(new DisconnectorFilter("SEC", "HER", "Disc", "HER", null, null));
 
         verify(root).join("station", JoinType.LEFT);
         verify(root).join("disconnectorFunction", JoinType.LEFT);
         verify(root, never()).join(anyString());
         verify(root, never()).join(anyString(), eq(JoinType.INNER));
+    }
+
+    @Test
+    @DisplayName("por paquete, el de su estacion, el de la via de su poste o el de su via, todo con join externo")
+    @SuppressWarnings("unchecked")
+    void porPaquete() {
+        Join<Disconnector, Profile> pole = mock(Join.class, Answers.RETURNS_DEEP_STUBS);
+        Join<Profile, Track> poleTrack = mock(Join.class, Answers.RETURNS_DEEP_STUBS);
+        Join<Disconnector, Track> track = mock(Join.class, Answers.RETURNS_DEEP_STUBS);
+        Path<Object> stationPackage = mock(Path.class, Answers.RETURNS_DEEP_STUBS);
+        doReturn(pole).when(root).join("profile", JoinType.LEFT);
+        doReturn(poleTrack).when(pole).join("track", JoinType.LEFT);
+        doReturn(track).when(root).join("track", JoinType.LEFT);
+        doReturn(stationPackage).when(station).get("executionPackage");
+
+        listWith(new DisconnectorFilter(null, null, null, null, null, 6L));
+
+        verify(root).join("profile", JoinType.LEFT);
+        verify(pole).join("track", JoinType.LEFT);
+        verify(root).join("track", JoinType.LEFT);
+        verify(root, never()).join(anyString());
+        verify(root, never()).join(anyString(), eq(JoinType.INNER));
+        verify(cb).or(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("sin paquete no une ni el poste ni la via")
+    void sinPaqueteNoUneNadaMas() {
+        listWith(new DisconnectorFilter("SEC", null, null, "SEC", null, null));
+
+        verify(root, never()).join(eq("profile"), any(JoinType.class));
+        verify(root, never()).join(eq("track"), any(JoinType.class));
     }
 }

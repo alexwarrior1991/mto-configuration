@@ -156,7 +156,9 @@ public class SectionInsulatorController extends CRUDController<SectionInsulatorD
     @Operation(
             summary = "Filter section insulators",
             description = "Retrieves a page of section insulators applying specific filters. The track is "
-                    + "optional: an insulator without it is listed too, also when searching by text or sorting by it."
+                    + "optional: an insulator without it is listed too, also when searching by text or sorting by it. "
+                    + "executionPackageId (by id) lists the ones of that package: of its stations or of its tracks, "
+                    + "not of the connected track."
     )
     @ApiResponse(
             responseCode = ApiConstants.CODE_200,
