@@ -23,6 +23,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -95,7 +96,7 @@ class FlywayMigrationIT {
                         + " where success and type = 'SQL' order by installed_rank",
                 String.class);
 
-        assertThat(versiones).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32", "33", "34");
+        assertThat(versiones).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32", "33", "34", "35");
     }
 
     /**
@@ -339,6 +340,71 @@ class FlywayMigrationIT {
                 assertThat(indices.next()).isTrue();
                 assertThat(indices.getString(1)).contains("UNIQUE").contains("deleted = false");
             }
+
+            statement.execute("drop schema if exists " + schema + " cascade");
+        }
+    }
+
+    /**
+     * V35 sobre una base cargada antes de V34: las estaciones del maestro tienen {@code full_name} a null y la
+     * migracion les pone el de {@code topology.yml}, por el nombre de su paquete y su codigo, sin distinguir
+     * mayusculas, y les sube la version. No toca el nombre completo que ya tiene una (el escrito a mano), ni
+     * una estacion borrada, ni la del mismo codigo en otro paquete, ni la de un paquete borrado.
+     *
+     * <p>Va en un schema propio, migrado a mano hasta V34, como el de V31.
+     */
+    @Test
+    void v35PoneElNombreCompletoALasEstacionesDelMaestroQueNoLoTienen() throws SQLException {
+        String schema = "flyway_v35_it";
+
+        try (Connection connection = DriverManager.getConnection(
+                PostgresTestDatabase.url(), PostgresTestDatabase.username(), PostgresTestDatabase.password());
+             Statement statement = connection.createStatement()) {
+            statement.execute("drop schema if exists " + schema + " cascade");
+
+            flyway(schema, "34").migrate();
+
+            statement.execute("set search_path to " + schema);
+            for (String paquete : List.of("(1, 'EP11A', false)", "(2, 'ep6', false)", "(3, 'OTRO', false)",
+                    "(4, 'EP5', true)")) {
+                statement.execute("insert into execution_package (id, name, enabled, deleted, initial_package, length,"
+                        + " start_date, end_date, create_date, create_user, version_date, version_user, version_number)"
+                        + " select v.id, v.name, true, v.deleted, false, 0, date '2020-01-01', date '2020-12-31',"
+                        + " now(), 'test', timestamp '2026-12-16 10:19', 'test', 1"
+                        + " from (values " + paquete + ") as v(id, name, deleted)");
+            }
+            for (String estacion : List.of(
+                    "(10, 'MOM', 1, false, null)",            // del maestro y sin nombre completo
+                    "(11, 'PMO', 1, false, 'Escrito a mano')", // con el suyo: se queda
+                    "(12, 'tsa', 2, false, null)",            // otras mayusculas en el paquete y en el codigo
+                    "(13, 'MOM', 3, false, null)",            // el mismo codigo en un paquete que no es el suyo
+                    "(14, 'HER', 2, true, null)",             // borrada
+                    "(15, 'NET', 4, false, null)")) {         // de un paquete borrado
+                statement.execute("insert into station (id, name, execution_package_id, deleted, full_name,"
+                        + " create_date, create_user, version_date, version_user, version_number)"
+                        + " select v.id, v.name, v.ep, v.deleted, v.full_name, now(), 'test',"
+                        + " timestamp '2026-12-16 10:19', 'test', 3"
+                        + " from (values " + estacion + ") as v(id, name, ep, deleted, full_name)");
+            }
+
+            flyway(schema, null).migrate();
+
+            Map<Integer, String> despues = new TreeMap<>();
+            try (ResultSet filas = statement.executeQuery("select id, coalesce(full_name, '-') || ' v'"
+                    + " || version_number || ' ' || version_user || ' ' || (version_date <> timestamp '2026-12-16 10:19')"
+                    + " from station order by id")) {
+                while (filas.next()) {
+                    despues.put(filas.getInt(1), filas.getString(2));
+                }
+            }
+
+            assertThat(despues).containsExactly(
+                    Map.entry(10, "Modi'n Merkaz v4 system true"),
+                    Map.entry(11, "Escrito a mano v3 test false"),
+                    Map.entry(12, "Tel Aviv Center Savidor v4 system true"),
+                    Map.entry(13, "- v3 test false"),
+                    Map.entry(14, "- v3 test false"),
+                    Map.entry(15, "- v3 test false"));
 
             statement.execute("drop schema if exists " + schema + " cascade");
         }

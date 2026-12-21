@@ -284,7 +284,8 @@ listas de las dos aplicaciones. Va a la columna `NOMBRE_COMPLETO` de la hoja `ST
 Una estación escrita sola, como antes, no lo tiene. Las de RUBI se llaman ya por su nombre completo
 (`Casa da Música`), y lo repiten como valor. El importador lo escribe con la estación; una celda vacía
 lo quita, y un maestro anterior, sin la columna, deja el que hubiera (el que se escribió a mano en la
-pantalla de estaciones, por ejemplo).
+pantalla de estaciones, por ejemplo). Las estaciones de una base cargada antes de `V34` reciben el suyo
+de `V35` al arrancar, sin reimportar: la migración pone estos mismos nombres a las que siguen sin él.
 
 Lo que **no** se declara es dónde empieza cada estación dentro de la vía. Se valoró cortarla por
 rangos de fila y se descartó: parte la vía en tres, que es contar una vía como tres. Y por KP no

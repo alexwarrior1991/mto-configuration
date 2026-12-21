@@ -154,7 +154,9 @@ public class DisconnectorController extends CRUDController<DisconnectorDTO, Disc
     @Operation(
             summary = "Filter disconnectors",
             description = "Retrieves a page of disconnectors applying specific filters. The station and the pole "
-                    + "are optional: a disconnector without them is listed too, also when sorting by them."
+                    + "are optional: a disconnector without them is listed too, also when sorting by them. "
+                    + "executionPackageId (by id) lists the ones of that package: of its stations, on the poles of "
+                    + "its tracks or on one of its tracks."
     )
     @ApiResponse(
             responseCode = ApiConstants.CODE_200,

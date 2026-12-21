@@ -488,17 +488,17 @@ class DisconnectorLinkIT {
                 .containsEntry("track_id", TRACK);
         assertThat(disconnectorService.getById(id).getStationId()).isNull();
 
-        assertThat(lista(new DisconnectorFilter(null, null, null, "IT-LINK-SIN", null), Sort.unsorted()))
+        assertThat(lista(new DisconnectorFilter(null, null, null, "IT-LINK-SIN", null, null), Sort.unsorted()))
                 .containsExactly(id);
         // A y B comparten estación: su orden entre ellos no está fijado, el del que no tiene sí.
-        assertThat(lista(new DisconnectorFilter("IT-LINK", null, null, null, null), Sort.by("station.name")))
+        assertThat(lista(new DisconnectorFilter("IT-LINK", null, null, null, null, null), Sort.by("station.name")))
                 .containsExactlyInAnyOrder(DISCONNECTOR_A, DISCONNECTOR_B, id)
                 .last().isEqualTo(id);
-        assertThat(lista(new DisconnectorFilter("IT-LINK", null, null, null, null), Sort.by("profile.profileId")))
+        assertThat(lista(new DisconnectorFilter("IT-LINK", null, null, null, null, null), Sort.by("profile.profileId")))
                 .containsExactly(DISCONNECTOR_A, DISCONNECTOR_B, id);
-        assertThat(lista(new DisconnectorFilter("IT-LINK", null, null, null, false), Sort.unsorted()))
+        assertThat(lista(new DisconnectorFilter("IT-LINK", null, null, null, false, null), Sort.unsorted()))
                 .containsExactly(id);
-        assertThat(lista(new DisconnectorFilter("IT-LINK", null, null, null, true), Sort.by("name")))
+        assertThat(lista(new DisconnectorFilter("IT-LINK", null, null, null, true, null), Sort.by("name")))
                 .containsExactly(DISCONNECTOR_A, DISCONNECTOR_B);
     }
 

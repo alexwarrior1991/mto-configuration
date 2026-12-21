@@ -1,9 +1,11 @@
 package com.alejandro.mtoconfiguration.service.infraestructure;
 
 import com.alejandro.mtoconfiguration.enums.infrastructure.SectionInsulatorInstallationType;
+import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.DisconnectorDTO;
 import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.ProfileDTO;
 import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.SectionInsulatorDTO;
 import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.TrackAccessPointDTO;
+import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.filter.DisconnectorFilter;
 import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.filter.ProfileFilter;
 import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.filter.SectionInsulatorFilter;
 import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.filter.TrackAccessPointFilter;
@@ -55,6 +57,13 @@ class FilterOptionalReferencesIT {
     private static final long SWITCH_W32 = -70L;
     private static final long ACCESS_POINT_AT_STATION = -71L;
     private static final long ACCESS_POINT_WITHOUT_STATION = -72L;
+    private static final long OTHER_PACKAGE = -73L;
+    private static final long OTHER_TRACK = -74L;
+    private static final long DISCONNECTOR_AT_STATION = -75L;
+    private static final long DISCONNECTOR_ON_POLE = -76L;
+    private static final long DISCONNECTOR_ON_OWN_TRACK = -77L;
+    private static final long DISCONNECTOR_OF_OTHER_PACKAGE = -78L;
+    private static final long INSULATOR_OF_OTHER_PACKAGE = -79L;
 
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
@@ -70,6 +79,8 @@ class FilterOptionalReferencesIT {
     private SectionInsulatorService sectionInsulatorService;
     @Autowired
     private TrackAccessPointService trackAccessPointService;
+    @Autowired
+    private DisconnectorService disconnectorService;
 
     @BeforeEach
     void inserta() {
@@ -146,6 +157,9 @@ class FilterOptionalReferencesIT {
 
     @AfterEach
     void limpia() {
+        jdbcTemplate.update("delete from disconnector where id in (?, ?, ?, ?)", DISCONNECTOR_AT_STATION,
+                DISCONNECTOR_ON_POLE, DISCONNECTOR_ON_OWN_TRACK, DISCONNECTOR_OF_OTHER_PACKAGE);
+        jdbcTemplate.update("delete from section_insulator where id = ?", INSULATOR_OF_OTHER_PACKAGE);
         jdbcTemplate.update("delete from track_access_point where id in (?, ?)", ACCESS_POINT_AT_STATION,
                 ACCESS_POINT_WITHOUT_STATION);
         jdbcTemplate.update("delete from section_insulator_switch where id in (?, ?)", SWITCH_W31, SWITCH_W32);
@@ -154,9 +168,9 @@ class FilterOptionalReferencesIT {
         jdbcTemplate.update("delete from profile where id in (?, ?)", PROFILE_WITH_POLE_TYPE,
                 PROFILE_WITHOUT_POLE_TYPE);
         jdbcTemplate.update("delete from pole_type where id = ?", POLE_TYPE);
-        jdbcTemplate.update("delete from track where id = ?", TRACK);
+        jdbcTemplate.update("delete from track where id in (?, ?)", TRACK, OTHER_TRACK);
         jdbcTemplate.update("delete from station where id = ?", STATION);
-        jdbcTemplate.update("delete from execution_package where id = ?", PACKAGE);
+        jdbcTemplate.update("delete from execution_package where id in (?, ?)", PACKAGE, OTHER_PACKAGE);
     }
 
     @Test
@@ -179,8 +193,8 @@ class FilterOptionalReferencesIT {
     @DisplayName("un aislador con dos agujas que casan sale una sola vez, también en el total")
     void unaVezPorAislador() {
         for (SectionInsulatorFilter filter : List.of(
-                new SectionInsulatorFilter("IT-OPT-INS", null, null, "W3", null, null, null),
-                new SectionInsulatorFilter("IT-OPT-INS", null, null, null, null, "W3", null))) {
+                new SectionInsulatorFilter("IT-OPT-INS", null, null, "W3", null, null, null, null),
+                new SectionInsulatorFilter("IT-OPT-INS", null, null, null, null, "W3", null, null))) {
             Page<SectionInsulatorDTO> page = sectionInsulatorService.getSectionInsulators(PageRequest.of(0, 50),
                     filter);
 
@@ -192,18 +206,80 @@ class FilterOptionalReferencesIT {
     @Test
     @DisplayName("los filtros del aislador siguen filtrando, y el tipo y el estado solo si vienen")
     void filtrosDelAislador() {
-        assertThat(aisladores(new SectionInsulatorFilter("IT-OPT-INS", null, "IT-OPT-TRACK", null, null, null, null),
+        assertThat(aisladores(new SectionInsulatorFilter("IT-OPT-INS", null, "IT-OPT-TRACK", null, null, null, null, null),
                 Sort.unsorted()))
                 .containsExactly(INSULATOR_ON_TRACK);
         assertThat(aisladores(new SectionInsulatorFilter("IT-OPT-INS", null, null, null,
-                SectionInsulatorInstallationType.IN_TRACK, null, null), Sort.unsorted()))
+                SectionInsulatorInstallationType.IN_TRACK, null, null, null), Sort.unsorted()))
                 .containsExactly(INSULATOR_ON_TRACK);
-        assertThat(aisladores(new SectionInsulatorFilter("IT-OPT-INS", "IT-OPT-STAT", null, null, null, null, true),
+        assertThat(aisladores(new SectionInsulatorFilter("IT-OPT-INS", "IT-OPT-STAT", null, null, null, null, true, null),
                 Sort.by("name")))
                 .containsExactly(INSULATOR_ON_TRACK, INSULATOR_WITHOUT_TRACK);
-        assertThat(aisladores(new SectionInsulatorFilter("IT-OPT-INS", null, null, null, null, null, false),
+        assertThat(aisladores(new SectionInsulatorFilter("IT-OPT-INS", null, null, null, null, null, false, null),
                 Sort.unsorted()))
                 .isEmpty();
+    }
+
+    @Test
+    @DisplayName("por paquete salen los seccionadores y los aisladores de ese paquete, por su estación, su poste o su vía")
+    void porPaquete() {
+        jdbcTemplate.update("""
+                insert into execution_package (id, name, enabled, deleted, initial_package,
+                        length, start_date, end_date, create_date, create_user,
+                        version_date, version_user, version_number)
+                values (?, 'IT-OPT-OTRO', true, false, false, 0, date '2020-01-01',
+                        date '2020-12-31', now(), 'test', now(), 'test', 1)
+                """, OTHER_PACKAGE);
+        jdbcTemplate.update("""
+                insert into track (id, name, status, deleted, execution_package_id, create_date,
+                        create_user, version_date, version_user, version_number)
+                values (?, 'IT-OPT-OTHER-TRACK', true, false, ?, now(), 'test', now(), 'test', 1)
+                """, OTHER_TRACK, OTHER_PACKAGE);
+        // Uno por cada camino al paquete, y otro de una vía del otro, sin estación ni poste.
+        seccionador(DISCONNECTOR_AT_STATION, "IT-OPT-EP-SEC-A", STATION, null, null);
+        seccionador(DISCONNECTOR_ON_POLE, "IT-OPT-EP-SEC-B", null, PROFILE_WITH_POLE_TYPE, null);
+        seccionador(DISCONNECTOR_ON_OWN_TRACK, "IT-OPT-EP-SEC-C", null, null, TRACK);
+        seccionador(DISCONNECTOR_OF_OTHER_PACKAGE, "IT-OPT-EP-SEC-D", null, null, OTHER_TRACK);
+        // Un aislador de la vía del otro paquete que conecta con la de este: es del de su vía.
+        jdbcTemplate.update("""
+                insert into section_insulator (id, name, status, track_id, connected_track_id, kilometric_point,
+                        installation_type, deleted, create_date, create_user, version_date, version_user,
+                        version_number)
+                values (?, 'IT-OPT-EP-INS', true, ?, ?, 1.500, 'TRACK_CONNECTION', false, now(), 'test', now(),
+                        'test', 1)
+                """, INSULATOR_OF_OTHER_PACKAGE, OTHER_TRACK, TRACK);
+
+        assertThat(seccionadores(PACKAGE)).containsExactly(DISCONNECTOR_AT_STATION, DISCONNECTOR_ON_POLE,
+                DISCONNECTOR_ON_OWN_TRACK);
+        assertThat(seccionadores(OTHER_PACKAGE)).containsExactly(DISCONNECTOR_OF_OTHER_PACKAGE);
+        assertThat(seccionadores(null)).hasSize(4);
+        // Los aisladores: por su estación (también el que no tiene vía) o por su vía, no por la conectada.
+        assertThat(aisladores(new SectionInsulatorFilter("IT-OPT-", null, null, null, null, null, null, PACKAGE),
+                Sort.by("name")))
+                .containsExactly(INSULATOR_ON_TRACK, INSULATOR_WITHOUT_TRACK);
+        assertThat(aisladores(new SectionInsulatorFilter("IT-OPT-", null, null, null, null, null, null, OTHER_PACKAGE),
+                Sort.by("name")))
+                .containsExactly(INSULATOR_OF_OTHER_PACKAGE);
+        // El paquete se combina con lo demás, y con la búsqueda por texto.
+        assertThat(aisladores(new SectionInsulatorFilter(null, null, null, null, null, "IT-OPT-INS-B", null, PACKAGE),
+                Sort.unsorted()))
+                .containsExactly(INSULATOR_WITHOUT_TRACK);
+    }
+
+    private void seccionador(long id, String name, Long station, Long profile, Long track) {
+        jdbcTemplate.update("""
+                insert into disconnector (id, name, onload, station_id, profile_id, track_id, deleted, create_date,
+                        create_user, version_date, version_user, version_number)
+                values (?, ?, false, ?, ?, ?, false, now(), 'test', now(), 'test', 1)
+                """, id, name, station, profile, track);
+    }
+
+    private List<Long> seccionadores(Long executionPackageId) {
+        return disconnectorService.getDisconnectors(PageRequest.of(0, 50, Sort.by("name")),
+                        new DisconnectorFilter("IT-OPT-EP-SEC", null, null, null, null, executionPackageId))
+                .getContent().stream()
+                .map(DisconnectorDTO::getId)
+                .toList();
     }
 
     @Test
@@ -261,11 +337,11 @@ class FilterOptionalReferencesIT {
     }
 
     private static SectionInsulatorFilter buscando(String text) {
-        return new SectionInsulatorFilter(null, null, null, null, null, text, null);
+        return new SectionInsulatorFilter(null, null, null, null, null, text, null, null);
     }
 
     private static SectionInsulatorFilter llamados(String name) {
-        return new SectionInsulatorFilter(name, null, null, null, null, null, null);
+        return new SectionInsulatorFilter(name, null, null, null, null, null, null, null);
     }
 
     private List<Long> aisladores(SectionInsulatorFilter filter, Sort sort) {
