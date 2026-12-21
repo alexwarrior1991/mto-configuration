@@ -127,7 +127,7 @@ class SectionInsulatorServiceTest {
     @Test
     @DisplayName("sin tipo de instalación ni estado no filtra por ellos")
     void ausentesNoFiltran() {
-        listWith(new SectionInsulatorFilter(null, null, null, null, null, null, null));
+        listWith(new SectionInsulatorFilter(null, null, null, null, null, null, null, null));
 
         verify(cb, never()).equal(any(Expression.class), any(Object.class));
         verify(query, never()).subquery(any(Class.class));
@@ -137,7 +137,7 @@ class SectionInsulatorServiceTest {
     @DisplayName("el tipo de instalación y el estado filtran cuando vienen, también false")
     void presentesFiltran() {
         listWith(new SectionInsulatorFilter(null, null, null, null,
-                SectionInsulatorInstallationType.IN_TRACK, null, false));
+                SectionInsulatorInstallationType.IN_TRACK, null, false, null));
 
         verify(cb).equal(installationType, SectionInsulatorInstallationType.IN_TRACK);
         verify(cb).equal(enabled, false);
@@ -146,7 +146,7 @@ class SectionInsulatorServiceTest {
     @Test
     @DisplayName("la estación y la vía van con join externo, nunca interno")
     void joinsExternos() {
-        listWith(new SectionInsulatorFilter("SI", "HER", "VIA", "W31", null, "HER", null));
+        listWith(new SectionInsulatorFilter("SI", "HER", "VIA", "W31", null, "HER", null, null));
 
         verify(root).join("station", JoinType.LEFT);
         verify(root).join("track", JoinType.LEFT);
@@ -157,12 +157,28 @@ class SectionInsulatorServiceTest {
     @Test
     @DisplayName("las agujas van con un EXISTS, en su filtro y en la búsqueda general")
     void agujasConExists() {
-        listWith(new SectionInsulatorFilter(null, null, null, "w3", null, "w3", null));
+        listWith(new SectionInsulatorFilter(null, null, null, "w3", null, "w3", null, null));
 
         verify(correlated, times(2)).join("switches");
         verify(cb, times(2)).exists(anySwitch);
         verify(root, never()).join(eq("switches"), any(JoinType.class));
         // La búsqueda general mira el nombre, la estación, la vía y las agujas; el filtro, las agujas.
         verify(cb, times(5)).like(any(), eq("%W3%"));
+    }
+
+    @Test
+    @DisplayName("por paquete, el de su estación o el de su vía, sin unir la conectada")
+    void porPaquete() {
+        Path<Object> stationPackage = mock(Path.class, Answers.RETURNS_DEEP_STUBS);
+        Path<Object> trackPackage = mock(Path.class, Answers.RETURNS_DEEP_STUBS);
+        doReturn(stationPackage).when(station).get("executionPackage");
+        doReturn(trackPackage).when(track).get("executionPackage");
+
+        listWith(new SectionInsulatorFilter(null, null, null, null, null, null, null, 6L));
+
+        verify(cb).equal(stationPackage.get("id"), 6L);
+        verify(cb).equal(trackPackage.get("id"), 6L);
+        verify(cb).or(any(), any());
+        verify(root, never()).join(eq("connectedTrack"), any(JoinType.class));
     }
 }

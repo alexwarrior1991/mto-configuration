@@ -105,7 +105,7 @@ public class SectionInsulatorService extends CRUDService<SectionInsulatorDTO, Se
      * desaparecía de la búsqueda por texto aunque casara por su nombre. Aquí la estación y la vía van
      * con join externo, y Spring Data ordena por una asociación opcional ({@code track.name}) con otro
      * join externo, que reutiliza estos. Las agujas van con un {@code EXISTS}. Un filtro en blanco no
-     * filtra, y {@code installationType} y {@code enabled} solo si vienen.
+     * filtra, y {@code installationType}, {@code enabled} y {@code executionPackageId} solo si vienen.
      */
     @Override
     @Transactional(readOnly = true)
@@ -130,6 +130,11 @@ public class SectionInsulatorService extends CRUDService<SectionInsulatorDTO, Se
                     .ifPresent(conditions::add);
             Optional.ofNullable(filter.enabled())
                     .map(enabled -> cb.equal(root.get("enabled"), enabled))
+                    .ifPresent(conditions::add);
+            // Del paquete: el de su estación o el de su vía (no el de la conectada), las dos opcionales.
+            Optional.ofNullable(filter.executionPackageId())
+                    .map(id -> cb.or(cb.equal(station.get("executionPackage").get("id"), id),
+                            cb.equal(track.get("executionPackage").get("id"), id)))
                     .ifPresent(conditions::add);
 
             // Búsqueda general (searchText): el nombre, la estación, la vía o el código de una aguja.

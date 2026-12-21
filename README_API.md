@@ -922,6 +922,17 @@ curl -X POST "$BASE/track-access-points/filter?page=0&size=50" \
   -d '{ "executionPackageId": 6, "trackId": 3 }'
 ```
 
+En `disconnectors` y `section-insulators`, `executionPackageId` también elige por id, solo si viene.
+Un seccionador es de un paquete por su estación, por la vía de su poste o por su vía propia (cualquiera
+de las tres, que son opcionales); uno sin ninguna no es de ninguno. Un aislador, por su estación o por
+su vía, no por la conectada: el que une una vía del EP11 con una del EP11A es del paquete de su vía.
+
+```bash
+curl -X POST "$BASE/disconnectors/filter?page=0&size=50&sort=name,asc" \
+  -H "Content-Type: application/json" \
+  -d '{ "executionPackageId": 6 }'
+```
+
 Una referencia opcional vacía **no saca la fila de la lista**: `searchText` encuentra el aislador
 sin vía, el seccionador sin estación o el punto de acceso sin estación si casa por otra columna, y ordenar por una columna de la
 tabla asociada (`track.name`, `station.name`, `poleType.code`) deja esas filas al final en orden

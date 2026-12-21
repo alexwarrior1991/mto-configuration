@@ -256,7 +256,7 @@ class FilterOutsideTransactionIT {
     @DisplayName("un seccionador de la lista trae el codigo y el KP de su perfil")
     void unSeccionadorDeLaListaTraeSuPerfil() {
         Page<DisconnectorDTO> page = disconnectorService.getDisconnectors(PageRequest.of(0, 10),
-                new DisconnectorFilter("IT-FILTER-DISCONNECTOR", null, null, null, null));
+                new DisconnectorFilter("IT-FILTER-DISCONNECTOR", null, null, null, null, null));
 
         assertThat(page.getContent()).singleElement().satisfies(this::traeSuPerfil);
     }
@@ -275,7 +275,7 @@ class FilterOutsideTransactionIT {
     @DisplayName("un aislador de la lista trae sus agujas")
     void unAisladorDeLaListaTraeSusAgujas() {
         Page<SectionInsulatorDTO> page = sectionInsulatorService.getSectionInsulators(PageRequest.of(0, 10),
-                new SectionInsulatorFilter("IT-FILTER-INSULATOR", null, null, null, null, null, null));
+                new SectionInsulatorFilter("IT-FILTER-INSULATOR", null, null, null, null, null, null, null));
 
         assertThat(page.getContent()).singleElement().satisfies(this::traeSusAgujas);
     }

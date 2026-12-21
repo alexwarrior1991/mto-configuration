@@ -2,7 +2,9 @@ package com.alejandro.mtoconfiguration.service.infraestructure;
 
 import com.alejandro.mtoconfiguration.business.infrastructure.DisconnectorBusiness;
 import com.alejandro.mtoconfiguration.entity.infrastructure.Disconnector;
+import com.alejandro.mtoconfiguration.entity.infrastructure.Profile;
 import com.alejandro.mtoconfiguration.entity.infrastructure.Station;
+import com.alejandro.mtoconfiguration.entity.infrastructure.Track;
 import com.alejandro.mtoconfiguration.entity.lov.DisconnectorFunction;
 import com.alejandro.mtoconfiguration.mapper.infraestructure.DisconnectorMapper;
 import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.DisconnectorDTO;
@@ -18,6 +20,7 @@ import jakarta.persistence.criteria.Expression;
 import jakarta.persistence.criteria.Join;
 import jakarta.persistence.criteria.JoinType;
 import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Root;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -92,7 +95,8 @@ public class DisconnectorService extends CRUDService<DisconnectorDTO, Disconnect
      * implícito, que es interno. Un seccionador sin estación desaparecía de la búsqueda por texto
      * aunque casara por su nombre. Aquí la estación y la función van con join externo, y Spring Data
      * ordena por una asociación opcional ({@code station.name}, {@code profile.profileId}) con otro
-     * join externo, que reutiliza estos. Un filtro en blanco no filtra, y {@code onLoad} solo si viene.
+     * join externo, que reutiliza estos. Un filtro en blanco no filtra, y {@code onLoad} y
+     * {@code executionPackageId} solo si vienen.
      */
     @Override
     @Transactional(readOnly = true)
@@ -114,6 +118,9 @@ public class DisconnectorService extends CRUDService<DisconnectorDTO, Disconnect
             Optional.ofNullable(filter.onLoad())
                     .map(onLoad -> cb.equal(root.get("onLoad"), onLoad))
                     .ifPresent(conditions::add);
+            Optional.ofNullable(filter.executionPackageId())
+                    .map(id -> inPackage(root, station, cb, id))
+                    .ifPresent(conditions::add);
 
             // Busqueda general (searchText): el nombre, la estacion o la funcion.
             if (!filter.searchText().isBlank()) {
@@ -127,6 +134,21 @@ public class DisconnectorService extends CRUDService<DisconnectorDTO, Disconnect
 
             return cb.and(conditions.toArray(Predicate[]::new));
         };
+    }
+
+    /**
+     * Del paquete: el de su estacion, el de la via de su poste o el de su via propia, con join externo, porque las tres
+     * son opcionales. Solo se une lo que hace falta cuando se filtra por paquete.
+     */
+    private static Predicate inPackage(Root<Disconnector> root, Join<Disconnector, Station> station, CriteriaBuilder cb,
+                                       Long executionPackageId) {
+        Join<Disconnector, Profile> pole = root.join("profile", JoinType.LEFT);
+        Join<Profile, Track> poleTrack = pole.join("track", JoinType.LEFT);
+        Join<Disconnector, Track> track = root.join("track", JoinType.LEFT);
+        return cb.or(
+                cb.equal(station.get("executionPackage").get("id"), executionPackageId),
+                cb.equal(poleTrack.get("executionPackage").get("id"), executionPackageId),
+                cb.equal(track.get("executionPackage").get("id"), executionPackageId));
     }
 
     /** Contiene el texto, sin distinguir mayusculas, como {@code JoinPredicates}; en blanco no filtra. */
