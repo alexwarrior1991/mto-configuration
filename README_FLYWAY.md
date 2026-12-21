@@ -709,7 +709,8 @@ src/main/resources/db/migration
 ├── V31__section_insulator_natural_key.sql  El nombre de un aislador es unico en su estacion; si la base ya trae repetidos, falla diciendo cuales
 ├── V32__cantilever_profile_index.sql      Indice de las mensulas de un perfil: cantilever (profile_id, id) sobre las vivas
 ├── V33__audit_history_indexes.sql        Indices del historial en las gemelas _aud que crecen: por id y por la columna del padre
-└── V34__station_full_name.sql            El nombre completo de una estacion (+ _aud), opcional: name sigue siendo su codigo
+├── V34__station_full_name.sql            El nombre completo de una estacion (+ _aud), opcional: name sigue siendo su codigo
+└── V35__station_full_name_backfill.sql   El nombre completo de las 48 estaciones del maestro que siguen sin el (base cargada antes de V34)
 ```
 
 `V1` va **sin prefijo de schema** a proposito: el nombre real es configurable
