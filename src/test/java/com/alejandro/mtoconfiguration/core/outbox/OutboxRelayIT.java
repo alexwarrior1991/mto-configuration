@@ -1033,7 +1033,13 @@ class OutboxRelayIT {
 
         @Bean
         io.opentelemetry.sdk.trace.SdkTracerProvider sdkTracerProvider() {
-            return io.opentelemetry.sdk.trace.SdkTracerProvider.builder().build();
+            return io.opentelemetry.sdk.trace.SdkTracerProvider.builder()
+                    // Con un procesador, aunque no exporte nada: desde el SDK 1.68 (Boot 4.2) un proveedor sin
+                    // ninguno da un trazador que no crea spans, y aqui hace falta el contexto de verdad. En la
+                    // aplicacion Boot registra siempre su BatchSpanProcessor.
+                    .addSpanProcessor(io.opentelemetry.sdk.trace.export.SimpleSpanProcessor.create(
+                            io.opentelemetry.sdk.trace.export.SpanExporter.composite()))
+                    .build();
         }
 
         @Bean

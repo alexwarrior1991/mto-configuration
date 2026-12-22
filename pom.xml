@@ -5,7 +5,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.1.1</version>
+        <version>4.2.1</version>
         <relativePath/> <!-- lookup parent from repository -->
     </parent>
     <groupId>com.alejandro</groupId>
@@ -28,7 +28,16 @@
     </scm>
     <properties>
         <java.version>25</java.version>
-        <spring-cloud.version>2025.1.3</spring-cloud.version>
+        <!-- Hibernate fijado por debajo del que trae Spring Boot 4.2.1 (7.4.18). Desde la 7.4.7/7.4.8, una
+             ruta implicita hasta el id de un padre con borrado logico (s.executionPackage.id, y lo mismo en
+             QueryDSL) deja de leerse de la columna de la clave ajena y pasa a ser un INNER JOIN con el padre
+             y su 'deleted = false': una consulta con left join pierde las filas sin ese padre (la clave
+             natural del seccionador dejaba de comprobarse, NaturalKeyIT) y un 'is null' no casa nunca
+             (FilterOptionalReferencesIT). Son unas cincuenta consultas; hasta reescribirlas (fk(...) en JPQL)
+             y probarlas una a una, se queda la ultima version con el comportamiento de siempre, que es de la
+             misma linea 7.4 que usaba Boot 4.1.1 (7.4.5). Quitar esta linea es esa tarea, no una limpieza. -->
+        <hibernate.version>7.4.6.Final</hibernate.version>
+        <spring-cloud.version>2026.0.1</spring-cloud.version>
         <lombok.version>1.18.46</lombok.version>
         <org.mapstruct.version>1.6.3</org.mapstruct.version>
         <commons-collections4.version>4.4</commons-collections4.version>
@@ -231,7 +240,7 @@
         <!-- Dependencies rabbitmq -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-amqp</artifactId>
+            <artifactId>spring-boot-starter-rabbitmq</artifactId>
         </dependency>
 
         <dependency>
