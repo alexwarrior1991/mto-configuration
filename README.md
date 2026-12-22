@@ -23,9 +23,10 @@ Actualmente la aplicación contiene una base funcional para exponer y gestionar 
 ## Tecnologías principales
 
 - Java 25.
-- Spring Boot 4.1.1.
+- Spring Boot 4.2.1.
 - Spring MVC para API REST.
 - Spring Data JPA con PostgreSQL.
+- Hibernate 7.4.6, fijado en `pom.xml` (`hibernate.version`) por debajo del que trae Boot 4.2.1: las versiones siguientes convierten en INNER JOIN la ruta hasta el id de un padre con borrado lógico (`s.executionPackage.id`), y unas cincuenta consultas dependen de que no lo sea. El motivo y qué hay que hacer para quitarlo están en el comentario de esa propiedad.
 - Spring Security y OAuth2 Resource Server para validación JWT.
 - Spring Cloud OpenFeign para llamadas HTTP declarativas.
 - Hibernate Envers para auditoría de cambios.
