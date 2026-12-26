@@ -520,7 +520,8 @@ management:
   # Trazabilidad distribuida (micrometer-tracing-bridge-otel + exportador OTLP).
   tracing:
     export:
-      # Solo la exportacion: sin ella sigue habiendo traceId en el log y traceparent entre servicios.
+      # Apagada, no se exporta ni se propaga: cada servicio sigue con su traceId en el log, pero no viaja
+      # traceparent entre ellos (los propagadores de Boot dependen de esta misma propiedad).
       enabled: ${MTO_TRACING_ENABLED:true}
     sampling:
       # Muestrear el 100% en un servicio con trafico real es caro y casi nunca hace

@@ -480,13 +480,20 @@ public class InfrastructureUpsertService {
 
     /**
      * Las coordenadas del poste (V36). Si la fila las trae, son las suyas (una sola, o una fuera de
-     * rango, la rechaza {@code ProfileValidator} con su campo). Si no trae ninguna —la celda vacia, o
+     * rango, la rechaza {@code ProfileValidator} con su campo; una que no es un numero rechaza la fila aqui). Si no trae ninguna —la celda vacia, o
      * un maestro sin las columnas—, la fila <b>no dice nada</b> de ellas y el perfil conserva las que
      * tuviera: los cuadernos de los EP no las traen, asi que se ponen a mano desde las aplicaciones, y
      * sin esto cada reimportacion del maestro las borraria. Son dos columnas de la fila ya leida
      * para buscar el perfil: no cuesta ninguna consulta.
      */
     private static void applyCoordinates(ProfileDTO dto, ProfileMasterRow row, Optional<Profile> stored) {
+        // La misma instancia que pone el parser: una celda escrita que no es un numero.
+        if (row.latitude() == ProfileMasterRow.UNREADABLE_COORDINATE) {
+            throw new ValidationException("LATITUDE no es un numero");
+        }
+        if (row.longitude() == ProfileMasterRow.UNREADABLE_COORDINATE) {
+            throw new ValidationException("LONGITUDE no es un numero");
+        }
         if (row.latitude() == null && row.longitude() == null) {
             stored.ifPresent(profile -> {
                 dto.setLatitude(profile.getLatitude());

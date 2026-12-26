@@ -38,6 +38,13 @@ public record ProfileMasterRow(
         int sourceRow
 ) {
 
+    /**
+     * Una coordenada escrita que no es un numero. No es un nulo, que seria "la fila no dice nada" y dejaria
+     * las coordenadas que el perfil tuviera: quien carga la fila la rechaza. Esta ademas fuera de rango,
+     * asi que tampoco pasaria el validador.
+     */
+    public static final BigDecimal UNREADABLE_COORDINATE = new BigDecimal("999");
+
     /** Una fila sin coordenadas: la de un maestro anterior a V36, o la de un poste sin situar. */
     public ProfileMasterRow(String executionPackage, String track, String profileId, String kp,
                             Integer orderInTrack, String profileStatus, ProfileLovCodes lov, BigDecimal span,

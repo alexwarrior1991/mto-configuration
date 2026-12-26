@@ -472,6 +472,24 @@ class InfrastructureUpsertServiceTest {
         }
 
         @Test
+        @DisplayName("una coordenada escrita que no es un numero rechaza la fila: no se toma por una celda vacia")
+        void unaCoordenadaIlegibleRechazaLaFila() {
+            ProfileMasterRow sinLatitud = new ProfileMasterRow("RUBI", "TRACK 1", "3503CCA35", "197.86", 1,
+                    "DEFINITIVE", ProfileLovCodes.empty(), null, null, null, null,
+                    ProfileMasterRow.UNREADABLE_COORDINATE, new java.math.BigDecimal("-8.629245"), true, 8);
+            ProfileMasterRow sinLongitud = new ProfileMasterRow("RUBI", "TRACK 1", "3503CCA35", "197.86", 1,
+                    "DEFINITIVE", ProfileLovCodes.empty(), null, null, null, null,
+                    new java.math.BigDecimal("41.158144"), ProfileMasterRow.UNREADABLE_COORDINATE, true, 8);
+
+            assertThatThrownBy(() -> service.upsertProfile(sinLatitud, 1L, List.of(), false))
+                    .isInstanceOf(ValidationException.class).hasMessageContaining("LATITUDE");
+            assertThatThrownBy(() -> service.upsertProfile(sinLongitud, 1L, List.of(), false))
+                    .isInstanceOf(ValidationException.class).hasMessageContaining("LONGITUDE");
+            verify(profileService, never()).create(any());
+            verify(profileService, never()).update(any());
+        }
+
+        @Test
         @DisplayName("una fila sin coordenadas no dice nada de ellas: el perfil conserva las que tuviera")
         void sinCoordenadasEnLaFilaSeConservanLasDelPerfil() {
             // Los libros de los EP no traen coordenadas: si reimportar el maestro las vaciara, se

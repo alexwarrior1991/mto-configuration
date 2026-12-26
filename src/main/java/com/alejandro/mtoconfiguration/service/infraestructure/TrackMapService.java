@@ -203,7 +203,7 @@ public class TrackMapService {
         int i = 0;
         int j = 0;
         while (i < a.length() && j < b.length()) {
-            if (Character.isDigit(a.charAt(i)) && Character.isDigit(b.charAt(j))) {
+            if (isAsciiDigit(a.charAt(i)) && isAsciiDigit(b.charAt(j))) {
                 int endA = digitsEnd(a, i);
                 int endB = digitsEnd(b, j);
                 String digitsA = withoutLeadingZeros(a.substring(i, endA));
@@ -229,9 +229,14 @@ public class TrackMapService {
         return byLength != 0 ? byLength : one.compareTo(other);
     }
 
+    /** Solo las cifras ASCII: otras (arábigas, de ancho completo) romperían el orden total frente a las letras. */
+    private static boolean isAsciiDigit(char character) {
+        return character >= '0' && character <= '9';
+    }
+
     private static int digitsEnd(String text, int from) {
         int end = from;
-        while (end < text.length() && Character.isDigit(text.charAt(end))) {
+        while (end < text.length() && isAsciiDigit(text.charAt(end))) {
             end++;
         }
         return end;

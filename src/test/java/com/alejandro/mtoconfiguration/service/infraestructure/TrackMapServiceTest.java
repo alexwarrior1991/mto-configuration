@@ -371,6 +371,11 @@ class TrackMapServiceTest {
             assertThat(TrackMapService.naturally("EP9A", "EP9B")).isNegative();
             assertThat(TrackMapService.naturally("TRACK 02", "TRACK 3")).isNegative();
             assertThat(TrackMapService.naturally("TRACK 1", "TRACK 1 BIS")).isNegative();
+            // Solo las cifras ASCII son un numero: con otras (\u0663, arabiga) el orden dejaba de ser total
+            // (A < \u0663 < 109 < A) y ordenar muchas vias podia fallar.
+            assertThat(TrackMapService.naturally("109", "A")).isNegative();
+            assertThat(TrackMapService.naturally("A", "\u0663")).isNegative();
+            assertThat(TrackMapService.naturally("109", "\u0663")).isNegative();
             assertThat(TrackMapService.naturally("TRACK 1", "TRACK 1")).isZero();
             assertThat(TrackMapService.naturally("12345678901234567890123", "2")).isPositive();
         }

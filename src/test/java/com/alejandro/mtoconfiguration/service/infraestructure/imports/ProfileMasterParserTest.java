@@ -218,7 +218,7 @@ class ProfileMasterParserTest {
         }
 
         @Test
-        @DisplayName("LATITUDE y LONGITUDE se leen como numero, con su signo; vacias, sin coordenadas")
+        @DisplayName("LATITUDE y LONGITUDE se leen como numero, con su signo y con coma; vacias, sin coordenadas; ilegibles, marcadas")
         void coordenadas() throws IOException {
             Map<String, String[]> headers = new LinkedHashMap<>(HEADERS);
             headers.put(ProfileMasterParser.PROFILES_SHEET, new String[]{
@@ -231,18 +231,23 @@ class ProfileMasterParserTest {
                                     "-8.629245", "SI"},
                             new String[]{"RUBI", "TRACK 1", "3600CCA39", "1500.2", "DEFINITIVE", "", "", "", "SI"},
                             new String[]{"RUBI", "TRACK 1", "3600CCA41", "1520.2", "DEFINITIVE", "", "norte",
-                                    "-8.63", "SI"}))));
+                                    "-8.63", "SI"},
+                            new String[]{"RUBI", "TRACK 1", "3600CCA43", "1540.2", "DEFINITIVE", "", "41,160812",
+                                    "-8,628512", "SI"}))));
 
-            assertThat(content.profiles()).hasSize(3);
+            assertThat(content.profiles()).hasSize(4);
             ProfileMasterRow situado = content.profiles().get(0);
             assertThat(situado.latitude()).isEqualByComparingTo("41.158144");
             assertThat(situado.longitude()).isEqualByComparingTo("-8.629245");
             assertThat(situado.enabled()).isTrue();
             assertThat(content.profiles().get(1).latitude()).isNull();
             assertThat(content.profiles().get(1).longitude()).isNull();
-            // Lo ilegible se queda a nulo, como cualquier numero: con la otra informada, lo rechaza el validador.
-            assertThat(content.profiles().get(2).latitude()).isNull();
+            // Lo escrito que no se lee no es una celda vacia (que conservaria las del perfil): va marcado.
+            assertThat(content.profiles().get(2).latitude()).isSameAs(ProfileMasterRow.UNREADABLE_COORDINATE);
             assertThat(content.profiles().get(2).longitude()).isEqualByComparingTo("-8.63");
+            // Con coma decimal, como texto, es el mismo numero.
+            assertThat(content.profiles().get(3).latitude()).isEqualByComparingTo("41.160812");
+            assertThat(content.profiles().get(3).longitude()).isEqualByComparingTo("-8.628512");
         }
 
         @Test
