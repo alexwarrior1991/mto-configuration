@@ -166,7 +166,7 @@ class RedisCacheEvictServiceTest {
     class EmbebenCatalogo {
 
         @Test
-        @DisplayName("una escritura de catalogo barre su LOV, las cuatro caches de cada servicio que lo embebe y el esquema")
+        @DisplayName("una escritura de catalogo barre su LOV, las cuatro caches de cada servicio que lo embebe, el esquema y el mapa")
         void catalogoMasServiciosMasEsquema() {
             service.evictAfterLovWrite("DisconnectorFunction", List.of("DisconnectorService", "SteadyArmService"));
 
@@ -180,9 +180,10 @@ class RedisCacheEvictServiceTest {
                             APP + "::normal:list::SteadyArmService:*",
                             APP + "::normal:page::SteadyArmService:*",
                             APP + "::normal:search::SteadyArmService:*",
-                            APP + "::normal:item::TrackSchematicService:*")
-                    // Las seis de siempre (cinco del LOV y el esquema) mas cuatro por servicio.
-                    .hasSize(14);
+                            APP + "::normal:item::TrackSchematicService:*",
+                            APP + "::normal:item::TrackMapService:*")
+                    // Las siete de siempre (cinco del LOV, el esquema y el mapa) mas cuatro por servicio.
+                    .hasSize(15);
         }
 
         @Test
@@ -191,7 +192,8 @@ class RedisCacheEvictServiceTest {
             service.evictAfterLovWrite("PoleType", List.of());
             List<String> conLista = patronesUsados();
 
-            assertThat(conLista).hasSize(6).last().isEqualTo(APP + "::normal:item::TrackSchematicService:*");
+            assertThat(conLista).hasSize(7).endsWith(APP + "::normal:item::TrackSchematicService:*",
+                    APP + "::normal:item::TrackMapService:*");
         }
     }
 
@@ -345,7 +347,7 @@ class RedisCacheEvictServiceTest {
             // (ResilientCache): si se subiera despues, su put podria colarse entre medias.
             var orden = inOrder(generation, keyCommands);
             orden.verify(generation).advance(connection);
-            orden.verify(keyCommands, times(6)).scan(any(ScanOptions.class));
+            orden.verify(keyCommands, times(7)).scan(any(ScanOptions.class));
         }
 
         @Test
@@ -399,7 +401,7 @@ class RedisCacheEvictServiceTest {
     class UnaConexionPorEscritura {
 
         @Test
-        @DisplayName("una escritura de infraestructura barre los suyos, los dependientes y el esquema en UNA conexion")
+        @DisplayName("una escritura de infraestructura barre los suyos, los dependientes, el esquema y el mapa en UNA conexion")
         void unaEscrituraDeInfraestructura() {
             service.evictAfterInfrastructureWrite(List.of("ProfileService", "DisconnectorService"));
 
@@ -412,19 +414,21 @@ class RedisCacheEvictServiceTest {
                     APP + "::normal:list::DisconnectorService:*",
                     APP + "::normal:page::DisconnectorService:*",
                     APP + "::normal:search::DisconnectorService:*",
-                    APP + "::normal:item::TrackSchematicService:*");
-            // Nueve patrones, una conexion: con una por patron y Redis caido, cada escritura
-            // pagaba nueve intentos fallidos y nueve trazas, y la importacion del CI no acababa.
+                    APP + "::normal:item::TrackSchematicService:*",
+                    APP + "::normal:item::TrackMapService:*");
+            // Diez patrones, una conexion: con una por patron y Redis caido, cada escritura
+            // pagaba diez intentos fallidos y diez trazas, y la importacion del CI no acababa.
             verify(connectionFactory, times(1)).getConnection();
         }
 
         @Test
-        @DisplayName("una escritura de catalogo barre sus cinco familias y el esquema en UNA conexion")
+        @DisplayName("una escritura de catalogo barre sus cinco familias, el esquema y el mapa en UNA conexion")
         void unaEscrituraDeCatalogo() {
             service.evictAfterLovWrite("PoleType");
 
-            assertThat(patronesUsados()).hasSize(6)
-                    .last().isEqualTo(APP + "::normal:item::TrackSchematicService:*");
+            assertThat(patronesUsados()).hasSize(7)
+                    .endsWith(APP + "::normal:item::TrackSchematicService:*",
+                            APP + "::normal:item::TrackMapService:*");
             verify(connectionFactory, times(1)).getConnection();
         }
 
@@ -470,11 +474,12 @@ class RedisCacheEvictServiceTest {
                     APP + "::normal:list::SectionInsulatorService:*",
                     APP + "::normal:page::SectionInsulatorService:*",
                     APP + "::normal:search::SectionInsulatorService:*",
-                    APP + "::normal:item::TrackSchematicService:*");
+                    APP + "::normal:item::TrackSchematicService:*",
+                    APP + "::normal:item::TrackMapService:*");
 
             // Y ya no queda nada pendiente: la tercera solo barre lo suyo.
             service.evictNormalServiceCaches("TrackService");
-            assertThat(patronesUsados()).hasSize(9 + 4)
+            assertThat(patronesUsados()).hasSize(10 + 4)
                     .endsWith(APP + "::normal:item::TrackService:*",
                             APP + "::normal:list::TrackService:*",
                             APP + "::normal:page::TrackService:*",
@@ -489,7 +494,7 @@ class RedisCacheEvictServiceTest {
                     .doReturn(cursor)
                     .when(keyCommands).scan(any(ScanOptions.class));
 
-            // Cinco patrones: el primero se vacia, el segundo falla, quedan pendientes cuatro.
+            // Seis patrones: el primero se vacia, el segundo falla, quedan pendientes cinco.
             service.evictAfterInfrastructureWrite(List.of("ProfileService"));
             verify(availability, times(1)).markDegraded(eq("eviction"), any());
 
@@ -497,11 +502,12 @@ class RedisCacheEvictServiceTest {
 
             List<String> patrones = patronesUsados();
             assertThat(patrones.subList(2, patrones.size())).containsExactlyInAnyOrder(
-                    // los cuatro que faltaban de la primera tanda...
+                    // los cinco que faltaban de la primera tanda...
                     APP + "::normal:list::ProfileService:*",
                     APP + "::normal:page::ProfileService:*",
                     APP + "::normal:search::ProfileService:*",
                     APP + "::normal:item::TrackSchematicService:*",
+                    APP + "::normal:item::TrackMapService:*",
                     // ...y los de la segunda; el primero de la primera no se repite
                     APP + "::normal:item::TrackService:*",
                     APP + "::normal:list::TrackService:*",

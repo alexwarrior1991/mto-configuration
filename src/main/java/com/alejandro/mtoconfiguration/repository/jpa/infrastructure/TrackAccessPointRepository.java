@@ -1,6 +1,7 @@
 package com.alejandro.mtoconfiguration.repository.jpa.infrastructure;
 
 import com.alejandro.mtoconfiguration.entity.infrastructure.TrackAccessPoint;
+import com.alejandro.mtoconfiguration.enums.infrastructure.TrackAccessPointKind;
 import com.alejandro.mtoconfiguration.repository.jpa.commons.CRUDRepository;
 import com.alejandro.mtoconfiguration.repository.jpa.commons.MessagingEntityGraphRepository;
 import org.springframework.data.domain.Pageable;
@@ -10,6 +11,8 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.math.BigDecimal;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -34,6 +37,30 @@ public interface TrackAccessPointRepository extends CRUDRepository<TrackAccessPo
             order by tap.kp asc, tap.id asc
             """)
     List<TrackAccessPoint> findWithStationForSchematic(@Param("trackId") Long trackId);
+
+    /**
+     * Los accesos con coordenadas de las vías del mapa ({@code TrackMapService}), como escalares y con
+     * el filtro de {@code TrackRepository.findForMap}: vía a vía, por KP y por id.
+     */
+    @Query("""
+            select new com.alejandro.mtoconfiguration.repository.jpa.infrastructure.TrackAccessPointRepository$AccessPointOnMap(
+                tap.id, tap.name, tap.kind, t.id, t.name, tap.kp, tap.latitude, tap.longitude, tap.enabled)
+            from TrackAccessPoint tap
+            join tap.track t
+            left join t.executionPackage ep
+            where tap.latitude is not null and tap.longitude is not null
+              and (:executionPackageId is null or ep.id = :executionPackageId)
+              and (:allTracks = true or t.id in :trackIds)
+            order by t.id asc, tap.kp asc, tap.id asc
+            """)
+    List<AccessPointOnMap> findForMap(@Param("executionPackageId") Long executionPackageId,
+                                      @Param("allTracks") boolean allTracks,
+                                      @Param("trackIds") Collection<Long> trackIds);
+
+    /** Una fila de {@link #findForMap}. */
+    record AccessPointOnMap(Long id, String name, TrackAccessPointKind kind, Long trackId, String trackName,
+                            BigDecimal kp, BigDecimal latitude, BigDecimal longitude, Boolean enabled) {
+    }
 
     /**
      * Pagina de identificadores para el republicado, por clave, como

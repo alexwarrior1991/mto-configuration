@@ -18,7 +18,7 @@ paths:
   `RedisCacheKeyGeneratorTest`.
 - `@Cacheable` en un método que se llama desde su propia clase no hace nada (autoinvocación): el
   método cacheado vive en otro bean (`PageCacheService`, `LovReferenceResolver`,
-  `TrackSchematicService`).
+  `TrackSchematicService`, `TrackMapService`).
 - Lo que se guarda tiene que poder leerse. El serializador usa tipado por defecto restringido a
   `cache.redis.allowed-subtypes` (el paquete del proyecto, `java.util`, `java.time`,
   `org.springframework.data.domain`), y escribir funciona aunque luego leer falle:
@@ -57,8 +57,13 @@ paths:
   sin fallo antes en el hilo guarda sin más. Solo cubre el `get`/método/`put` de un `@Cacheable` sin
   `sync`: un `sync = true` o un `@CachePut` nuevos no pasan por ahí. Lo fijan `ResilientCacheTest`,
   `RedisCacheEvictServiceTest` y, contra Redis con la carrera forzada, `CacheGenerationIT`.
-- `TrackSchematicService.getSchematic` es el único DTO con hijos que se cachea (una clave por vía): se
-  vacía con cualquier escritura de infraestructura o de catálogo.
+- `TrackSchematicService.getSchematic` (una clave por vía) y `TrackMapService.getMap` (el mapa de la
+  catenaria, una clave por filtro: el paquete y las vías, estas sin repetir y en orden,
+  `TrackMapService.selection`) son los dos DTO con hijos que se cachean: se vacían, enteros, con cualquier
+  escritura de infraestructura o de catálogo (`RedisCacheEvictService.evictAfterInfrastructureWrite` y
+  `evictAfterLovWrite`, por el prefijo de su clave). Una lectura nueva de este tipo añade su prefijo a esas
+  dos tandas, su caso a `RedisCacheEvictServiceTest` y su ida y vuelta a `RedisCacheValueSerializationTest`.
+  Lo fijan `TrackSchematicServiceTest` y `TrackMapServiceTest` (la clave contra el prefijo).
 - Redis es opcional en ejecución. Si no responde, `ResilientCache` cortocircuita durante
   `cache.redis.degraded-retry-window` (30 s) y se sirve desde la base de datos;
   `ResilientCacheErrorHandler` degrada los fallos de conexión, purga una entrada ilegible y relanza lo

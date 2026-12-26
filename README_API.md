@@ -24,6 +24,7 @@ Ruta base: `/api/v1/configuration` — en los ejemplos aparece como `$BASE`.
 | `POST $BASE/{recurso}/search` | `200` | página de Spring Data |
 | `POST $BASE/{recurso}/filter` | `200` | página de Spring Data |
 | `GET $BASE/tracks/{id}/schematic` | `200` | el esquema de la vía, cacheado (§6) |
+| `GET $BASE/tracks/map` | `200` | el mapa de la catenaria: los postes con coordenadas, vía a vía, cacheado (§6) |
 | `GET $BASE/{recurso}/{id}/revisions` | `200` | el historial de cambios de la fila, paginado (§6); pide además `config-audit` |
 
 Recursos de infraestructura: `cantilevers`, `disconnectors`, `execution-packages`, `profiles`,
@@ -660,6 +661,48 @@ Reglas propias de la colección:
 Por lo demás `switches` se comporta como el resto de colecciones de hijos (§4): **la aguja que no
 mandas se borra**, y `[]` las deja al aislador sin ninguna.
 
+## 4 sexies. Las coordenadas de un perfil
+
+Un perfil admite desde `V36` dónde está su poste, para situarlo en un mapa (`GET /tracks/map`, §6):
+
+```jsonc
+{
+  "profileId": "3503CCA35",
+  "kp": "197.860",
+  "trackId": 7,
+  "profileStatus": { "code": "DEFINITIVE" },
+  "latitude": 41.158144,               // grados decimales WGS 84; opcionales, las dos o ninguna
+  "longitude": -8.629245               // el oeste de Greenwich, en negativo
+}
+```
+
+| Campo | Obligatorio | Reglas |
+|---|---|---|
+| `latitude` | no | `numeric(9,6)`, de -90 a 90, con 6 decimales como mucho |
+| `longitude` | no | `numeric(9,6)`, de -180 a 180, con 6 decimales como mucho. Con la latitud: si llega una sin la otra, 400 `VAL-001` sobre la que falta |
+
+Son las reglas y los errores de las coordenadas del punto de acceso a la vía (§4 quinquies), y por
+debajo tres `CHECK` de la tabla dicen lo mismo. Viajan **como número JSON**, no como texto como el
+`kp`: seis decimales de grado son unos once centímetros. Un valor fuera de rango o con más decimales
+de los de su columna es un 400 `VAL-003` sobre su campo; no se redondea.
+
+Salen en el detalle (`GET /profiles/{id}`), en cada fila de las listas (`POST /profiles/filter`,
+`/search`, `/paged`, las ventanas por vía y los perfiles anidados en `GET /tracks/{id}`) y en la ficha
+(`GET /profiles/{id}/sheet`, dentro de `profile`). Un perfil sin coordenadas no lleva las dos claves, o
+las lleva a `null`.
+
+Como el resto de la fila, **un `PUT` que no las lleva las vacía** (§3): quien edita un perfil situado
+las devuelve como las leyó. Para quitarlas, las dos a `null` o sin las claves. El historial
+(`/revisions`) las guarda como cualquier otro campo.
+
+Solo las trae cargadas la Linha Rubi: su cuaderno de montaje tiene las coordenadas del plano
+(`Coord. X` / `Coord. Y`, ETRS89 / PT-TM06), que el generador del maestro convierte a WGS 84
+(`data/README.md`). Los libros de los EP no las tienen: esos postes nacen sin coordenadas y se sitúan
+por la API. El importador del maestro **no vacía** las de un perfil cuya fila no las trae.
+
+**El evento `profile` de datos maestros no las lleva**: ningún consumidor las lee, y su contrato
+(`README_MESSAGING.md` §2.4) no cambia.
+
 ## 4 quinquies. El punto de acceso a la vía
 
 Un punto de acceso a la vía (`V28`) es por donde un vehículo bivial sale de la carretera y se
@@ -1065,7 +1108,75 @@ la segunda petición de la misma vía no toca la base de datos. Cualquier escrit
 infraestructura (paquete, estación, vía, perfil, ménsula, brazo, seccionador, aislador o punto de
 acceso, también por los importadores) y cualquier cambio de catálogo vacían el esquema de **todas** las vías al
 confirmar la transacción, porque el evento de invalidación solo dice qué servicio escribió, no
-qué vía. Es la única lectura de infraestructura que se cachea con sus hijos (`README.md`, Redis).
+qué vía. Con el mapa de la catenaria, justo debajo, son las dos lecturas de infraestructura que se
+cachean con sus hijos (`README.md`, Redis).
+
+### El mapa de la catenaria
+
+Para situar los postes en un mapa cartográfico, de un paquete entero o de unas vías, en **una
+llamada** y sin paginar:
+
+```bash
+GET "$BASE/tracks/map"                                  # todo
+GET "$BASE/tracks/map?executionPackageId=4"             # las vías de un paquete
+GET "$BASE/tracks/map?trackId=7&trackId=8"              # unas vías; el parámetro se repite
+GET "$BASE/tracks/map?executionPackageId=4&trackId=7"   # las pedidas que son de ese paquete
+```
+
+Con `config-read`, como cualquier lectura. Los dos parámetros son opcionales; uno que no es un número
+es un 400. Un paquete o una vía que no existen (o borrados) no son un 404: el filtro es una selección,
+y lo que no casa con nada devuelve el mapa vacío (`profiles` y `located` a 0 y las dos listas vacías).
+
+```json
+{
+  "profiles": 960, "located": 868,
+  "tracks": [
+    { "id": 7, "name": "TRACK 1", "enabled": true,
+      "executionPackageId": 4, "executionPackageName": "EP RUBI Casa da Musica - Santo Ovidio",
+      "profiles": 476, "located": 441,
+      "poles": [
+        { "id": 9001, "code": "3503CCA35", "kp": "197.860", "latitude": 41.158144, "longitude": -8.629245,
+          "poleType": "C860-A", "enabled": true, "index": 0, "joinsPrevious": false },
+        { "id": 9002, "code": "3503CCA37", "kp": "206.560", "latitude": 41.158087, "longitude": -8.629178,
+          "poleType": "C860-A", "enabled": true, "index": 1, "joinsPrevious": true }
+      ] }
+  ],
+  "accessPoints": [
+    { "id": 30, "name": "Acceso km 0+150", "kind": "PREPARED_ACCESS", "trackId": 7, "trackName": "TRACK 1",
+      "kp": "150.000", "latitude": 41.158300, "longitude": -8.629400, "enabled": true }
+  ]
+}
+```
+
+- **`tracks`**: las vías del filtro que tienen **algún perfil vivo**, aunque ninguno esté situado
+  (entonces `located` es 0 y `poles` va vacía: la pantalla dice cuántos faltan). Una vía sin perfiles
+  no sale. Van por el nombre de su paquete y por el suyo, los dos en **orden natural** (la TRACK 2
+  delante de la TRACK 10) y sin distinguir mayúsculas, con el id para desempatar; las que no tienen
+  paquete, al final.
+- **`profiles`** y **`located`**, en cada vía, son cuántos perfiles vivos tiene y cuántos de ellos
+  tienen coordenadas; arriba, la suma de las vías de la respuesta.
+- **`poles`**: solo los perfiles con coordenadas, en el **orden físico** de la vía (`orderInTrack`,
+  `kp`, `id`: el del esquema). `code` es el `profileId`; `kp` viaja como texto plano, como en el perfil;
+  `latitude` y `longitude`, como número; `poleType` es el código del catálogo. `enabled` es el de la
+  **vía**: un perfil no tiene estado propio.
+- **`index`** es el puesto del poste, desde 0, entre **todos** los perfiles vivos de su vía, estén
+  situados o no: dos postes seguidos de `poles` con índices 3 y 9 tienen cinco sin situar en medio.
+- **`joinsPrevious`** dice si la línea de la catenaria une este poste con el anterior de `poles`. Es
+  `false` en el primero de cada vía y cuando los separan **más de 1.500 m** en línea recta (haversine):
+  eso no es un vano sino un salto de kilometración o una tirada de postes sin situar, y ahí la línea se
+  corta en vez de cruzar el mapa. Lo decide el servicio para que las dos aplicaciones dibujen lo mismo.
+- **`accessPoints`**: los puntos de acceso a la vía (§4 quinquies) vivos, de las vías del mismo
+  filtro, **que tienen coordenadas**, en el orden de las vías de la respuesta y, en cada una, por KP.
+  También los de una vía sin perfiles, al final.
+
+Lo que va a `null` no viaja (`poleType`, el paquete de una vía que no lo tiene, el `kp` de un acceso).
+
+Está **cacheado** en Redis como el esquema (`normal:item`, clave
+`TrackMapService:getMap:{paquete}:{vías}`, 6 h; las vías entran sin repetir y en orden, así que
+`?trackId=8&trackId=7` es la misma entrada que `?trackId=7&trackId=8`), y lo vacían las mismas
+escrituras: cualquiera de infraestructura (también los importadores y el borrado de una vía entera) y
+cualquier cambio de catálogo vacían el mapa de **todos** los filtros al confirmar la transacción.
+Montarlo cuesta tres sentencias, tenga las vías y los postes que tenga.
 
 ### El historial de una fila
 

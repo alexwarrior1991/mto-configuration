@@ -187,10 +187,11 @@ conexión más: `ResilientCacheErrorHandler` lo degrada, la petición se sirve d
 la caché se cortocircuita su ventana (ver abajo); nunca llega como error a quien llama.
 
 Los maestros de infraestructura no se cachean con sus hijos (`BaseService.isCacheable()`: la
-invalidación es por servicio y un DTO con hijos quedaría obsoleto con cualquier escritura). La
-única excepción es el esquema de una vía (`GET /tracks/{id}/schematic`, `README_API.md` §6): va en
-`normal:item` con la clave `TrackSchematicService:getSchematic:<id>` y
-`RedisCacheEvictService.evictTrackSchematics()` lo vacía entero, para todas las vías, tras
+invalidación es por servicio y un DTO con hijos quedaría obsoleto con cualquier escritura). Las
+dos excepciones son el esquema de una vía (`GET /tracks/{id}/schematic`) y el mapa de la catenaria
+(`GET /tracks/map`; los dos en `README_API.md` §6): van en `normal:item` con las claves
+`TrackSchematicService:getSchematic:<id>` y `TrackMapService:getMap:<paquete>:<vías>`, y
+`RedisCacheEvictService` los vacía enteros, para todas las vías y todos los filtros, tras
 cualquier escritura de infraestructura o de catálogo (`CacheEvictionListener` y
 `LovCacheEvictionListener`, siempre después del commit), porque el evento solo trae el nombre del
 servicio que escribió.

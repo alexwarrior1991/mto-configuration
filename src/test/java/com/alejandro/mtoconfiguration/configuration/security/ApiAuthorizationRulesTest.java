@@ -250,6 +250,25 @@ class ApiAuthorizationRulesTest {
                     .andExpect(status().isForbidden());
         }
 
+        /**
+         * El mapa de la catenaria es un {@code GET} más de la API: lo abre {@code config-read} y nada
+         * más. Se pide por su ruta de verdad, con sus parámetros; este slice no monta
+         * {@code TrackController}, así que pasar la autorización es llegar al 404.
+         */
+        @Test
+        @DisplayName("el mapa de la catenaria (GET /tracks/map) se lee con config-read, y con ningún otro permiso")
+        void elMapaDeLaCatenariaEsUnaLectura() throws Exception {
+            String map = ConfigurationApiPaths.BASE_PATH + "/tracks/map?executionPackageId=4&trackId=7&trackId=8";
+
+            mockMvc.perform(get(map)).andExpect(status().isUnauthorized());
+            mockMvc.perform(get(map).with(con(SecurityRoles.CONFIG_READ))).andExpect(status().isNotFound());
+            for (String other : List.of(SecurityRoles.CONFIG_WRITE, SecurityRoles.CONFIG_DELETE,
+                    SecurityRoles.CONFIG_IMPORT, SecurityRoles.CONFIG_AUDIT, SecurityRoles.LOV_MANAGE,
+                    SecurityRoles.OPS_METRICS)) {
+                mockMvc.perform(get(map).with(con(other))).andExpect(status().isForbidden());
+            }
+        }
+
         @Test
         @DisplayName("las búsquedas por POST cuentan como lectura, no como escritura")
         void lasBusquedasPorPostCuentanComoLectura() throws Exception {

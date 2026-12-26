@@ -43,7 +43,8 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
  * Lo que cada evento de invalidacion barre, y cuando.
  *
  * <p>El evento solo trae el nombre del servicio que escribio, y hay caches que dependen de
- * escrituras ajenas: el esquema de via ({@code TrackSchematicService}) de los ocho maestros y de
+ * escrituras ajenas: el esquema de via ({@code TrackSchematicService}) y el mapa de la catenaria
+ * ({@code TrackMapService}, que {@code RedisCacheEvictService} barre en la misma tanda) de los ocho maestros y de
  * sus catalogos, y las dos caches de entidad ({@code DisconnectorService}, {@code SteadyArmService})
  * de los servicios que copian sus datos o escriben sus filas anidadas
  * ({@code CacheEvictionListener.DEPENDENT_SERVICES}). Si alguien quita una de esas llamadas, la
