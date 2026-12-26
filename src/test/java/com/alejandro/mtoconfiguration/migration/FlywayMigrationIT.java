@@ -96,7 +96,7 @@ class FlywayMigrationIT {
                         + " where success and type = 'SQL' order by installed_rank",
                 String.class);
 
-        assertThat(versiones).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32", "33", "34", "35");
+        assertThat(versiones).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31", "32", "33", "34", "35", "36");
     }
 
     /**
@@ -1029,6 +1029,75 @@ class FlywayMigrationIT {
         assertThat(existeColumna("profile_aud", "order_in_track"))
                 .as("sin la columna en la gemela, la primera revision de un perfil revienta")
                 .isTrue();
+    }
+
+    /**
+     * V36: las coordenadas del poste, en la tabla y en su gemela, con la precision de las del punto de
+     * acceso (V28) y sus tres CHECK, que ddl-auto: validate no mira. La gemela no lleva ninguno.
+     */
+    @Test
+    void elPerfilYSuGemelaTienenLasCoordenadas() {
+        for (String tabla : List.of("profile", "profile_aud")) {
+            for (String columna : List.of("latitude", "longitude")) {
+                Map<String, Object> definicion = jdbc().queryForMap("""
+                        select data_type, numeric_precision, numeric_scale, is_nullable
+                        from information_schema.columns
+                        where table_schema = ? and table_name = ? and column_name = ?
+                        """, SCHEMA, tabla, columna);
+                assertThat(definicion).as(tabla + "." + columna)
+                        .containsEntry("data_type", "numeric")
+                        .containsEntry("numeric_precision", 9)
+                        .containsEntry("numeric_scale", 6)
+                        .containsEntry("is_nullable", "YES");
+            }
+        }
+
+        assertThat(restriccionesCheck("profile"))
+                .contains("ck_profile_latitude", "ck_profile_longitude", "ck_profile_coordinates");
+        assertThat(restriccionesCheck("profile_aud"))
+                .as("la gemela guarda lo que hubo: no lleva restricciones")
+                .doesNotContain("ck_profile_latitude", "ck_profile_longitude", "ck_profile_coordinates");
+    }
+
+    /** V36: una latitud sin longitud, o una fuera de rango, la rechaza la base aunque no pase por la API. */
+    @Test
+    void laBaseRechazaLasCoordenadasDeUnPerfilQueNoSituanNada() {
+        try {
+            assertThatCode(() -> jdbc().update(insertProfile(-361, "41.158144", "null")))
+                    .isInstanceOf(Exception.class).hasMessageContaining("ck_profile_coordinates");
+            assertThatCode(() -> jdbc().update(insertProfile(-362, "null", "-8.629245")))
+                    .isInstanceOf(Exception.class).hasMessageContaining("ck_profile_coordinates");
+            assertThatCode(() -> jdbc().update(insertProfile(-363, "90.000001", "-8.629245")))
+                    .isInstanceOf(Exception.class).hasMessageContaining("ck_profile_latitude");
+            assertThatCode(() -> jdbc().update(insertProfile(-364, "41.158144", "-180.000001")))
+                    .isInstanceOf(Exception.class).hasMessageContaining("ck_profile_longitude");
+            assertThatCode(() -> jdbc().update(insertProfile(-365, "41.158144", "-8.629245")))
+                    .doesNotThrowAnyException();
+            assertThatCode(() -> jdbc().update(insertProfile(-366, "null", "null")))
+                    .as("sin coordenadas es lo normal: los libros de los EP no las traen")
+                    .doesNotThrowAnyException();
+            assertThatCode(() -> jdbc().update(insertProfile(-367, "-90", "180")))
+                    .doesNotThrowAnyException();
+        } finally {
+            jdbc().update("delete from " + SCHEMA + ".profile where id between -369 and -360");
+        }
+    }
+
+    private List<String> restriccionesCheck(String tabla) {
+        return jdbc().queryForList("""
+                select c.conname from pg_constraint c
+                join pg_class t on t.oid = c.conrelid
+                join pg_namespace n on n.oid = t.relnamespace
+                where n.nspname = ? and t.relname = ? and c.contype = 'c'
+                """, String.class, SCHEMA, tabla);
+    }
+
+    private String insertProfile(long id, String latitude, String longitude) {
+        return "insert into " + SCHEMA + ".profile"
+                + " (id, profile_id, kilometric_point, latitude, longitude, deleted,"
+                + "  create_date, create_user, version_date, version_user, version_number)"
+                + " values (" + id + ", 'V36" + id + "', 1, " + latitude + ", " + longitude + ", false,"
+                + " now(), 'test', now(), 'test', 1)";
     }
 
     /** V27: la via conectada del seccionador, con su gemela de auditoria y su clave ajena. */

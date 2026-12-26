@@ -36,6 +36,15 @@ public class ProfileDTO extends BaseDTO {
      */
     private BigDecimal railPoleDistance;
 
+    /**
+     * Coordenadas del poste en grados decimales (WGS 84), como números, igual que las del punto de
+     * acceso a la vía ({@code TrackAccessPointDTO}). Opcionales, pero las dos o ninguna (V36): es lo
+     * que lo sitúa en el mapa ({@code GET /tracks/map}). Como todo el perfil, el {@code PUT} las
+     * sustituye: sin ellas (o a {@code null}) el poste se queda sin situar.
+     */
+    private BigDecimal latitude;
+    private BigDecimal longitude;
+
     private Long trackId;
     /**
      * Los seccionadores que cuelgan del perfil, por nombre (V29: casi siempre uno, a veces dos),
