@@ -159,6 +159,52 @@ class ProfileMapperTest {
         }
 
         @Test
+        @DisplayName("las coordenadas (V36) viajan como numero en los dos sentidos, en el alta, en la lista y en el detalle")
+        void coordenadas() {
+            ProfileDTO dto = dto();
+            dto.setLatitude(new BigDecimal("41.158144"));
+            dto.setLongitude(new BigDecimal("-8.629245"));
+
+            Profile entity = mapper.toEntity(dto);
+
+            assertThat(entity.getLatitude()).isEqualByComparingTo("41.158144");
+            assertThat(entity.getLongitude()).isEqualByComparingTo("-8.629245");
+
+            // La fila de una lista (toDTO) y el detalle y la respuesta de un PUT (updateDTOFromEntity).
+            ProfileDTO fila = mapper.toDTO(entity);
+            assertThat(fila.getLatitude()).isEqualByComparingTo("41.158144");
+            assertThat(fila.getLongitude()).isEqualByComparingTo("-8.629245");
+
+            ProfileDTO detalle = new ProfileDTO();
+            mapper.updateDTOFromEntity(entity, detalle);
+            assertThat(detalle.getLatitude()).isEqualByComparingTo("41.158144");
+            assertThat(detalle.getLongitude()).isEqualByComparingTo("-8.629245");
+        }
+
+        @Test
+        @DisplayName("un PUT cambia las coordenadas, y sin ellas las vacia: el cuerpo es el perfil entero")
+        void coordenadasAlModificar() {
+            Profile entity = new Profile();
+            entity.setProfileId("P-001");
+            entity.setKp(new BigDecimal("10.500"));
+            entity.setLatitude(new BigDecimal("41.158144"));
+            entity.setLongitude(new BigDecimal("-8.629245"));
+
+            ProfileDTO otras = dto();
+            otras.setLatitude(new BigDecimal("41.114347"));
+            otras.setLongitude(new BigDecimal("-8.606817"));
+            mapper.updateEntityFromDTO(otras, entity);
+
+            assertThat(entity.getLatitude()).isEqualByComparingTo("41.114347");
+            assertThat(entity.getLongitude()).isEqualByComparingTo("-8.606817");
+
+            mapper.updateEntityFromDTO(dto(), entity);
+
+            assertThat(entity.getLatitude()).isNull();
+            assertThat(entity.getLongitude()).isNull();
+        }
+
+        @Test
         @DisplayName("los campos tecnicos son opcionales: sin ellos el perfil se mapea igual")
         void camposTecnicosAusentes() {
             Profile entity = mapper.toEntity(dto());

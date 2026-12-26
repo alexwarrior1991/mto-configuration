@@ -265,6 +265,36 @@ public interface ProfileRepository extends CRUDRepository<Profile>,
             """)
     List<ProfileInTrack> findSequenceOfTrack(@Param("trackId") Long trackId);
 
+    /**
+     * Los perfiles vivos de las vías del mapa ({@code TrackMapService}), <b>todos</b>, también los que
+     * no tienen coordenadas: el puesto de cada poste situado ({@code index}) se cuenta entre todos los
+     * de su vía. Vía a vía, y dentro de cada una en su orden físico, el de {@link #findForSchematic}.
+     *
+     * <p>Solo escalares, en una sentencia para todas las vías: son más de 12.000 perfiles, y cargarlos
+     * como entidades (con sus catálogos y sus colecciones) o vía a vía no es una lectura de mapa. El
+     * filtro es el de {@code TrackRepository.findForMap}, con sus uniones explícitas; la vía se une
+     * con {@code join}, así que un perfil de una vía borrada no sale.
+     */
+    @Query("""
+            select new com.alejandro.mtoconfiguration.repository.jpa.infrastructure.ProfileRepository$ProfileOnMap(
+                p.id, t.id, p.profileId, p.kp, p.latitude, p.longitude, pt.code)
+            from Profile p
+            join p.track t
+            left join t.executionPackage ep
+            left join p.poleType pt
+            where (:executionPackageId is null or ep.id = :executionPackageId)
+              and (:allTracks = true or t.id in :trackIds)
+            order by t.id asc, p.orderInTrack asc, p.kp asc, p.id asc
+            """)
+    List<ProfileOnMap> findForMap(@Param("executionPackageId") Long executionPackageId,
+                                  @Param("allTracks") boolean allTracks,
+                                  @Param("trackIds") Collection<Long> trackIds);
+
+    /** Una fila de {@link #findForMap}. */
+    record ProfileOnMap(Long id, Long trackId, String profileId, BigDecimal kp, BigDecimal latitude,
+                        BigDecimal longitude, String poleType) {
+    }
+
     /** Proyeccion de {@link #findSequenceOfTrack(Long)}. */
     interface ProfileInTrack {
         Long getId();

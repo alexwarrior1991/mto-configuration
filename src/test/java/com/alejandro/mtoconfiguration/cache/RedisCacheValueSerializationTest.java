@@ -18,6 +18,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.InstanceOfAssertFactories.LIST;
 import com.alejandro.mtoconfiguration.enums.infrastructure.DisconnectorDriveType;
 import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.DisconnectorDTO;
+import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.map.TrackMapDTO;
 import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.schematic.TrackSchematicDTO;
 import com.alejandro.mtoconfiguration.model.synchronous.lov.FoundationDTO;
 import com.alejandro.mtoconfiguration.model.synchronous.lov.FoundationTypeDTO;
@@ -102,6 +103,30 @@ class RedisCacheValueSerializationTest {
                 .isEqualTo(beforeZones);
         assertThat(bare.disconnectors()).as("sin seccionadores: lista mutable vacia, que se puede cachear")
                 .isInstanceOf(ArrayList.class).isEmpty();
+    }
+
+    /**
+     * El mapa de la catenaria, el otro DTO con hijos que se cachea: records anidados, listas
+     * mutables, y las coordenadas como {@code Double} (un {@code BigDecimal} no entra en Redis).
+     */
+    @Test
+    void shouldRoundTripATrackMapWithItsNestedRecords() {
+        var first = new TrackMapDTO.Pole(100L, "3503CCA35", "197.860", 41.158144, -8.629245, "C860-A", true, 0,
+                false);
+        var second = new TrackMapDTO.Pole(102L, "3503CCA37", "-77.960", 41.158001, -8.629123, null, false, 2, true);
+        var line = new TrackMapDTO.TrackLine(7L, "TRACK 1", true, 4L, "RUBI", 476, 2,
+                new ArrayList<>(List.of(first, second)));
+        var bare = new TrackMapDTO.TrackLine(9L, "TRACK 1", false, null, null, 12, 0, new ArrayList<>());
+        var accessPoint = new TrackMapDTO.AccessPointMark(30L, "PN 110+176", "LEVEL_CROSSING", 7L, "TRACK 1",
+                "110176.000", 32.123456, 34.654321, true);
+        var withoutKp = new TrackMapDTO.AccessPointMark(31L, "Cochera", "DEPOT", 7L, "TRACK 1", null, 32.2, 34.7,
+                false);
+        var original = new TrackMapDTO(488, 2, new ArrayList<>(List.of(line, bare)),
+                new ArrayList<>(List.of(accessPoint, withoutKp)));
+        var empty = new TrackMapDTO(0, 0, new ArrayList<>(), new ArrayList<>());
+
+        assertThat(roundTrip(original)).isEqualTo(original);
+        assertThat(roundTrip(empty)).as("un filtro que no casa con nada tambien se cachea").isEqualTo(empty);
     }
 
     /**

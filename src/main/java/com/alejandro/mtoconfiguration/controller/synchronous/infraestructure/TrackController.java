@@ -22,7 +22,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.map.TrackMapDTO;
 import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.schematic.TrackSchematicDTO;
+import com.alejandro.mtoconfiguration.service.infraestructure.TrackMapService;
 import com.alejandro.mtoconfiguration.service.infraestructure.TrackSchematicService;
 
 @RestController
@@ -36,6 +38,7 @@ public class TrackController extends CRUDController<TrackDTO, Track> {
 
     private final TrackService trackService;
     private final TrackSchematicService trackSchematicService;
+    private final TrackMapService trackMapService;
 
     @Override
     public TrackService getService() {
@@ -195,5 +198,29 @@ public class TrackController extends CRUDController<TrackDTO, Track> {
     @ApiResponse(responseCode = ApiConstants.CODE_404, description = ApiConstants.DESC_404)
     public ResponseEntity<TrackSchematicDTO> getSchematic(@PathVariable Long id) {
         return ResponseEntity.ok(trackSchematicService.getSchematic(id));
+    }
+
+    /**
+     * El mapa de la catenaria. La ruta es literal ({@code /tracks/map}) y gana a {@code /tracks/{id}}:
+     * Spring prefiere el segmento literal al de variable ({@code TrackControllerTest}).
+     */
+    @GetMapping("/map")
+    @Operation(
+            summary = "Catenary map",
+            description = "The poles that have coordinates (WGS 84), track by track in physical order, with "
+                    + "whether the catenary line joins each one to the previous, and the track access points "
+                    + "that have coordinates. Of one execution package, of some tracks (trackId may be "
+                    + "repeated) or, without parameters, of everything. Served from the cache."
+    )
+    @ApiResponse(
+            responseCode = ApiConstants.CODE_200,
+            description = ApiConstants.DESC_200,
+            content = @Content(schema = @Schema(implementation = TrackMapDTO.class))
+    )
+    public ResponseEntity<TrackMapDTO> getMap(
+            @RequestParam(name = "executionPackageId", required = false) Long executionPackageId,
+            @RequestParam(name = "trackId", required = false) List<Long> trackIds
+    ) {
+        return ResponseEntity.ok(trackMapService.getMap(executionPackageId, TrackMapService.selection(trackIds)));
     }
 }

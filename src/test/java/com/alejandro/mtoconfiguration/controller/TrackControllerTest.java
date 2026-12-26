@@ -10,7 +10,9 @@ import com.alejandro.mtoconfiguration.core.exception.web.ApiErrorConfiguration;
 import com.alejandro.mtoconfiguration.core.exception.web.ErrorCatalog;
 import com.alejandro.mtoconfiguration.core.exception.web.ProblemDetailFactory;
 import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.TrackDTO;
+import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.map.TrackMapDTO;
 import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.schematic.TrackSchematicDTO;
+import com.alejandro.mtoconfiguration.service.infraestructure.TrackMapService;
 import com.alejandro.mtoconfiguration.service.infraestructure.TrackSchematicService;
 import com.alejandro.mtoconfiguration.service.infraestructure.TrackService;
 import org.junit.jupiter.api.DisplayName;
@@ -85,6 +87,22 @@ class TrackControllerTest {
     private TrackService trackService;
     @MockitoBean
     private TrackSchematicService trackSchematicService;
+    @MockitoBean
+    private TrackMapService trackMapService;
+
+    private static TrackMapDTO mapa() {
+        var primero = new TrackMapDTO.Pole(100L, "3503CCA35", "197.860", 41.158144, -8.629245, "C860-A", true, 0,
+                false);
+        var segundo = new TrackMapDTO.Pole(102L, "3503CCA37", "215.300", 41.158001, -8.629123, null, true, 2, true);
+        var via = new TrackMapDTO.TrackLine(7L, "TRACK 1", true, 4L, "RUBI", 476, 2,
+                new ArrayList<>(List.of(primero, segundo)));
+        var sinSituar = new TrackMapDTO.TrackLine(9L, "TRACK 1", true, null, null, 12, 0, new ArrayList<>());
+        var acceso = new TrackMapDTO.AccessPointMark(30L, "PN 110+176", "LEVEL_CROSSING", 7L, "TRACK 1",
+                "110176.000", 32.123456, 34.654321, true);
+        var sinKp = new TrackMapDTO.AccessPointMark(31L, "Cochera", "DEPOT", 7L, "TRACK 1", null, 32.2, 34.7, false);
+        return new TrackMapDTO(488, 2, new ArrayList<>(List.of(via, sinSituar)),
+                new ArrayList<>(List.of(acceso, sinKp)));
+    }
 
     private static TrackSchematicDTO esquema() {
         var brazo = new TrackSchematicDTO.CantileverArm(21L, "PT1", "-200", "5.300", "1.400", "SA1", 1200L);
@@ -171,6 +189,119 @@ class TrackControllerTest {
             mockMvc.perform(get(TRACKS + "/404/schematic"))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.code").value("NOT-001"));
+        }
+    }
+
+    @Nested
+    @DisplayName("El mapa de la catenaria")
+    class Mapa {
+
+        @Test
+        @DisplayName("responde 200 con las vias, sus postes situados y los accesos: coordenadas en numero, KP en texto")
+        void mapaCompleto() throws Exception {
+            when(trackMapService.getMap(null, null)).thenReturn(mapa());
+
+            mockMvc.perform(get(TRACKS + "/map"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.profiles").value(488))
+                    .andExpect(jsonPath("$.located").value(2))
+                    .andExpect(jsonPath("$.tracks.length()").value(2))
+                    .andExpect(jsonPath("$.tracks[0].id").value(7))
+                    .andExpect(jsonPath("$.tracks[0].name").value("TRACK 1"))
+                    .andExpect(jsonPath("$.tracks[0].enabled").value(true))
+                    .andExpect(jsonPath("$.tracks[0].executionPackageId").value(4))
+                    .andExpect(jsonPath("$.tracks[0].executionPackageName").value("RUBI"))
+                    .andExpect(jsonPath("$.tracks[0].profiles").value(476))
+                    .andExpect(jsonPath("$.tracks[0].located").value(2))
+                    .andExpect(jsonPath("$.tracks[0].poles[0].id").value(100))
+                    .andExpect(jsonPath("$.tracks[0].poles[0].code").value("3503CCA35"))
+                    .andExpect(jsonPath("$.tracks[0].poles[0].kp").value("197.860"))
+                    .andExpect(jsonPath("$.tracks[0].poles[0].latitude").value(41.158144))
+                    .andExpect(jsonPath("$.tracks[0].poles[0].longitude").value(-8.629245))
+                    .andExpect(jsonPath("$.tracks[0].poles[0].poleType").value("C860-A"))
+                    .andExpect(jsonPath("$.tracks[0].poles[0].enabled").value(true))
+                    .andExpect(jsonPath("$.tracks[0].poles[0].index").value(0))
+                    .andExpect(jsonPath("$.tracks[0].poles[0].joinsPrevious").value(false))
+                    .andExpect(jsonPath("$.tracks[0].poles[1].index").value(2))
+                    .andExpect(jsonPath("$.tracks[0].poles[1].joinsPrevious").value(true))
+                    .andExpect(jsonPath("$.accessPoints[0].id").value(30))
+                    .andExpect(jsonPath("$.accessPoints[0].name").value("PN 110+176"))
+                    .andExpect(jsonPath("$.accessPoints[0].kind").value("LEVEL_CROSSING"))
+                    .andExpect(jsonPath("$.accessPoints[0].trackId").value(7))
+                    .andExpect(jsonPath("$.accessPoints[0].trackName").value("TRACK 1"))
+                    .andExpect(jsonPath("$.accessPoints[0].kp").value("110176.000"))
+                    .andExpect(jsonPath("$.accessPoints[0].latitude").value(32.123456))
+                    .andExpect(jsonPath("$.accessPoints[0].longitude").value(34.654321))
+                    .andExpect(jsonPath("$.accessPoints[0].enabled").value(true));
+        }
+
+        @Test
+        @DisplayName("lo que va a null no viaja; las listas vacias si")
+        void nulosFuera() throws Exception {
+            when(trackMapService.getMap(null, null)).thenReturn(mapa());
+
+            mockMvc.perform(get(TRACKS + "/map"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.tracks[0].poles[1].poleType").doesNotExist())
+                    .andExpect(jsonPath("$.tracks[1].executionPackageId").doesNotExist())
+                    .andExpect(jsonPath("$.tracks[1].executionPackageName").doesNotExist())
+                    .andExpect(jsonPath("$.tracks[1].poles").isArray())
+                    .andExpect(jsonPath("$.tracks[1].poles").isEmpty())
+                    .andExpect(jsonPath("$.accessPoints[1].kp").doesNotExist());
+        }
+
+        @Test
+        @DisplayName("/tracks/map es el mapa, no la via de id «map»: la ruta literal gana a /tracks/{id}")
+        void laRutaLiteralGana() throws Exception {
+            when(trackMapService.getMap(null, null)).thenReturn(mapa());
+
+            mockMvc.perform(get(TRACKS + "/map")).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.tracks").isArray());
+
+            verify(trackMapService).getMap(null, null);
+            verify(trackService, never()).getById(any());
+        }
+
+        @Test
+        @DisplayName("el paquete y las vias llegan al servicio; trackId se repite, y las vias van sin repetir y en orden")
+        void losParametros() throws Exception {
+            when(trackMapService.getMap(any(), any())).thenReturn(new TrackMapDTO(0, 0, new ArrayList<>(),
+                    new ArrayList<>()));
+
+            mockMvc.perform(get(TRACKS + "/map").param("executionPackageId", "4"))
+                    .andExpect(status().isOk());
+            verify(trackMapService).getMap(4L, null);
+
+            mockMvc.perform(get(TRACKS + "/map").param("trackId", "8").param("trackId", "7").param("trackId", "8"))
+                    .andExpect(status().isOk());
+            verify(trackMapService).getMap(null, List.of(7L, 8L));
+
+            mockMvc.perform(get(TRACKS + "/map").param("executionPackageId", "4").param("trackId", "7"))
+                    .andExpect(status().isOk());
+            verify(trackMapService).getMap(4L, List.of(7L));
+        }
+
+        @Test
+        @DisplayName("un filtro que no casa con nada es un 200 con el mapa vacio, no un 404")
+        void vacio() throws Exception {
+            when(trackMapService.getMap(99L, null)).thenReturn(new TrackMapDTO(0, 0, new ArrayList<>(),
+                    new ArrayList<>()));
+
+            mockMvc.perform(get(TRACKS + "/map").param("executionPackageId", "99"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.profiles").value(0))
+                    .andExpect(jsonPath("$.located").value(0))
+                    .andExpect(jsonPath("$.tracks").isEmpty())
+                    .andExpect(jsonPath("$.accessPoints").isEmpty());
+        }
+
+        @Test
+        @DisplayName("un parametro que no es un numero es un 400, no un 500")
+        void parametroIlegible() throws Exception {
+            mockMvc.perform(get(TRACKS + "/map").param("trackId", "siete"))
+                    .andExpect(status().isBadRequest());
+            mockMvc.perform(get(TRACKS + "/map").param("executionPackageId", "EP4"))
+                    .andExpect(status().isBadRequest());
         }
     }
 

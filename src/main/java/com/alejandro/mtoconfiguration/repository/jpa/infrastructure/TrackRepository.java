@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -66,4 +67,29 @@ public interface TrackRepository extends CRUDRepository<Track>,
      */
     @Query("select t from Track t left join fetch t.executionPackage left join fetch t.stations where t.id = :id")
     Optional<Track> findForSchematic(@Param("id") Long id);
+
+    /**
+     * Las vías del mapa ({@code TrackMapService}), como escalares: las de un paquete, unas cuantas por
+     * su id, las dos cosas o, sin filtro, todas. Con {@code allTracks} a {@code true} la lista de ids
+     * no se mira (y no puede ir vacía: un {@code in ()} no es SQL).
+     *
+     * <p>El paquete se une con un {@code left join} explícito y se filtra por el id del unido, no por
+     * la ruta implícita {@code t.executionPackage.id}: así la consulta dice lo mismo con cualquier
+     * Hibernate (ver {@code hibernate.version} en el pom.xml). Una vía cuyo paquete está borrado sale
+     * sin paquete, y no entra en el filtro por paquete.
+     */
+    @Query("""
+            select new com.alejandro.mtoconfiguration.repository.jpa.infrastructure.TrackRepository$TrackOnMap(
+                t.id, t.name, t.enabled, ep.id, ep.name)
+            from Track t left join t.executionPackage ep
+            where (:executionPackageId is null or ep.id = :executionPackageId)
+              and (:allTracks = true or t.id in :trackIds)
+            """)
+    List<TrackOnMap> findForMap(@Param("executionPackageId") Long executionPackageId,
+                                @Param("allTracks") boolean allTracks,
+                                @Param("trackIds") Collection<Long> trackIds);
+
+    /** Una fila de {@link #findForMap}. */
+    record TrackOnMap(Long id, String name, Boolean enabled, Long executionPackageId, String executionPackageName) {
+    }
 }

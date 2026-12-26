@@ -185,6 +185,9 @@ public class ProfileMasterParser {
                             decimal(row, columns.get("HEIGHT_CANTILEVER_SUPPORT")),
                             decimal(row, columns.get("POLE_GAUGE_LOCATION")),
                             decimal(row, columns.get("RAIL_POLE_DISTANCE")),
+                            // V36: opcionales; los maestros anteriores no traen las columnas.
+                            coordinate(row, columns.get("LATITUDE")),
+                            coordinate(row, columns.get("LONGITUDE")),
                             flag(text(row, columns.get(COL_ENABLED))),
                             index + 1);
                 });
@@ -402,6 +405,31 @@ public class ProfileMasterParser {
             return value.isBlank() ? null : new BigDecimal(value);
         } catch (NumberFormatException e) {
             return null;
+        }
+    }
+
+    /**
+     * Una coordenada: un numero, tambien escrito como texto y con coma decimal. Lo escrito que no se lee
+     * no es una celda vacia (que es "la fila no dice nada" y conserva las coordenadas del perfil): se
+     * marca, y la fila se rechaza al cargarla.
+     */
+    private BigDecimal coordinate(ExcelRow row, Integer column) {
+        if (column == null) {
+            return null;
+        }
+        ExcelCell cell = row.cell(column);
+        Optional<Double> numeric = cell.asNumber();
+        if (numeric.isPresent()) {
+            return new BigDecimal(plainNumber(numeric.get()));
+        }
+        String value = cell.asString().orElse("").trim();
+        if (value.isBlank()) {
+            return null;
+        }
+        try {
+            return new BigDecimal(value.replace(',', '.'));
+        } catch (NumberFormatException e) {
+            return ProfileMasterRow.UNREADABLE_COORDINATE;
         }
     }
 

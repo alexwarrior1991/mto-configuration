@@ -9,6 +9,7 @@ import com.alejandro.mtoconfiguration.validator.infrastructure.CantileverValidat
 import com.alejandro.mtoconfiguration.validator.infrastructure.ProfileValidator;
 import com.alejandro.mtoconfiguration.validator.infrastructure.SteadyArmValidator;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -150,6 +151,71 @@ class ProfileValidatorTest {
         dto.setHeightCantileverSupport(new BigDecimal("-200"));
 
         assertError(validator.validateBeforeSave(dto), ErrorCodes.VALIDATION_OUT_OF_RANGE, "heightCantileverSupport");
+    }
+
+    @Nested
+    @DisplayName("Las coordenadas (V36): las reglas y los errores del punto de acceso a la via")
+    class Coordenadas {
+
+        @Test
+        @DisplayName("son opcionales: un perfil sin ellas es valido, y con las dos tambien")
+        void opcionales() {
+            assertNoErrors(validate(dto -> {
+                dto.setLatitude(null);
+                dto.setLongitude(null);
+            }));
+            assertNoErrors(validate(dto -> {
+                dto.setLatitude(new BigDecimal("41.158144"));
+                dto.setLongitude(new BigDecimal("-8.629245"));
+            }));
+        }
+
+        @Test
+        @DisplayName("van juntas: la que falta se señala como obligatoria")
+        void vanJuntas() {
+            List<Alert> sinLongitud = validate(dto -> dto.setLatitude(new BigDecimal("41.158144")));
+            assertError(sinLongitud, ErrorCodes.VALIDATION_REQUIRED_FIELD, "longitude");
+            assertNoError(sinLongitud, ErrorCodes.VALIDATION_REQUIRED_FIELD, "latitude");
+
+            List<Alert> sinLatitud = validate(dto -> dto.setLongitude(new BigDecimal("-8.629245")));
+            assertError(sinLatitud, ErrorCodes.VALIDATION_REQUIRED_FIELD, "latitude");
+            assertNoError(sinLatitud, ErrorCodes.VALIDATION_REQUIRED_FIELD, "longitude");
+        }
+
+        @Test
+        @DisplayName("cada una dentro de su rango")
+        void rango() {
+            assertError(validate(dto -> situado(dto, "90.000001", "-8.629245")),
+                    ErrorCodes.VALIDATION_OUT_OF_RANGE, "latitude");
+            assertError(validate(dto -> situado(dto, "-90.5", "-8.629245")),
+                    ErrorCodes.VALIDATION_OUT_OF_RANGE, "latitude");
+            assertError(validate(dto -> situado(dto, "41.158144", "180.000001")),
+                    ErrorCodes.VALIDATION_OUT_OF_RANGE, "longitude");
+            assertError(validate(dto -> situado(dto, "41.158144", "-180.000001")),
+                    ErrorCodes.VALIDATION_OUT_OF_RANGE, "longitude");
+            assertNoErrors(validate(dto -> situado(dto, "-90", "180")));
+            assertNoErrors(validate(dto -> situado(dto, "90", "-180")));
+        }
+
+        @Test
+        @DisplayName("con seis decimales como mucho: no se redondean a escondidas")
+        void seisDecimales() {
+            assertError(validate(dto -> situado(dto, "41.1581441", "-8.629245")),
+                    ErrorCodes.VALIDATION_OUT_OF_RANGE, "latitude");
+            assertError(validate(dto -> situado(dto, "41.158144", "-8.6292451")),
+                    ErrorCodes.VALIDATION_OUT_OF_RANGE, "longitude");
+        }
+
+        private static void situado(ProfileDTO dto, String latitude, String longitude) {
+            dto.setLatitude(new BigDecimal(latitude));
+            dto.setLongitude(new BigDecimal(longitude));
+        }
+
+        private List<Alert> validate(java.util.function.Consumer<ProfileDTO> change) {
+            ProfileDTO dto = ValidDtos.rootProfile();
+            change.accept(dto);
+            return validator.validateBeforeSave(dto);
+        }
     }
 
     @Test

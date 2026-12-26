@@ -23,9 +23,9 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * <p><b>Todo lo que vacia una escritura va por una sola conexion</b>
  * ({@link #evictAfterInfrastructureWrite}, {@link #evictAfterLovWrite}). Una escritura de perfil
- * son trece patrones (los cuatro suyos, los cuatro de cada servicio que deja obsoleto y el esquema
- * de via), y con una conexion por patron, con Redis caido, cada escritura pagaba trece intentos de
- * conexion fallidos y trece trazas completas. Los tests de integracion corren sin Redis e importan
+ * son catorce patrones (los cuatro suyos, los cuatro de cada servicio que deja obsoleto, el esquema
+ * de via y el mapa), y con una conexion por patron, con Redis caido, cada escritura pagaba otros tantos
+ * intentos de conexion fallidos y otras tantas trazas completas. Los tests de integracion corren sin Redis e importan
  * el maestro de perfiles dos veces (mas de 23.000 escrituras de perfil): asi se tumbo el CI.
  *
  * <p><b>Respeta el cortocircuito</b> de {@link RedisCacheAvailability}, igual que la lectura
@@ -36,7 +36,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * <p><b>Lo que no se pudo vaciar no se pierde</b>: queda pendiente y se vacia con la siguiente
  * tanda que encuentre Redis. Sin eso, un corte de un segundo abriria el cortocircuito treinta y
  * todas las escrituras de esa ventana dejarian datos viejos hasta el TTL (seis horas un elemento).
- * Los patrones posibles son finitos (cuatro por servicio, cinco por catalogo y el esquema), asi
+ * Los patrones posibles son finitos (cuatro por servicio, cinco por catalogo, el esquema y el mapa), asi
  * que el pendiente tiene techo. Lo que queda fuera: si tras el corte no se escribe nada, lo
  * pendiente espera a la siguiente escritura o al TTL, y un reinicio de la aplicacion lo pierde.
  *
@@ -60,6 +60,14 @@ public class RedisCacheEvictService {
      */
     public static final String TRACK_SCHEMATIC_KEY_PREFIX = "TrackSchematicService:";
 
+    /**
+     * Prefijo de las claves del mapa de la catenaria ({@code TrackMapService:getMap:<paquete>:<vias>}).
+     * Se barre con el esquema de via, en las mismas tandas: depende de los mismos maestros (paquete,
+     * via, perfil), del punto de acceso y del catalogo de tipos de poste. {@code TrackMapServiceTest}
+     * lo pina contra el generador real.
+     */
+    public static final String TRACK_MAP_KEY_PREFIX = "TrackMapService:";
+
     private final RedisConnectionFactory redisConnectionFactory;
     private final String applicationName;
     private final RedisCacheAvailability availability;
@@ -82,16 +90,18 @@ public class RedisCacheEvictService {
     /**
      * Lo que vacia una escritura de infraestructura, en una conexion: las cuatro caches de cada
      * servicio de la lista (el que escribio y los que deja obsoletos,
-     * {@code CacheEvictionListener.DEPENDENT_SERVICES}) y el esquema de via.
+     * {@code CacheEvictionListener.DEPENDENT_SERVICES}), el esquema de via y el mapa de la catenaria
+     * ({@code TrackMapService}).
      */
     public void evictAfterInfrastructureWrite(List<String> serviceNames) {
         List<String> patterns = new ArrayList<>();
         serviceNames.forEach(serviceName -> patterns.addAll(normalServicePatterns(serviceName)));
         patterns.add(trackSchematicPattern());
-        evictByPatterns(serviceNames + " + track schematics", patterns);
+        patterns.add(trackMapPattern());
+        evictByPatterns(serviceNames + " + track schematics and maps", patterns);
     }
 
-    /** Lo que vacia una escritura de catalogo, en una conexion: las claves del LOV y el esquema de via. */
+    /** Lo que vacia una escritura de catalogo, en una conexion: las claves del LOV, el esquema de via y el mapa. */
     public void evictAfterLovWrite(String lovName) {
         evictAfterLovWrite(lovName, List.of());
     }
@@ -99,13 +109,15 @@ public class RedisCacheEvictService {
     /**
      * Lo que vacia una escritura de catalogo, en una conexion: las claves del LOV, las cuatro
      * caches de cada servicio cuyo DTO cacheado embebe entradas de catalogo
-     * ({@code LovCacheEvictionListener}) y el esquema de via.
+     * ({@code LovCacheEvictionListener}), el esquema de via y el mapa de la catenaria (lleva el codigo
+     * del tipo de poste).
      */
     public void evictAfterLovWrite(String lovName, List<String> embeddingServiceNames) {
         List<String> patterns = new ArrayList<>(lovPatterns(lovName));
         embeddingServiceNames.forEach(serviceName -> patterns.addAll(normalServicePatterns(serviceName)));
         patterns.add(trackSchematicPattern());
-        evictByPatterns("LOV " + lovName + " + " + embeddingServiceNames + " + track schematics", patterns);
+        patterns.add(trackMapPattern());
+        evictByPatterns("LOV " + lovName + " + " + embeddingServiceNames + " + track schematics and maps", patterns);
     }
 
     public void evictNormalServiceCaches(String serviceName) {
@@ -149,6 +161,10 @@ public class RedisCacheEvictService {
 
     private String trackSchematicPattern() {
         return applicationName + "::" + CacheNames.NORMAL_ITEM + "::" + TRACK_SCHEMATIC_KEY_PREFIX + "*";
+    }
+
+    private String trackMapPattern() {
+        return applicationName + "::" + CacheNames.NORMAL_ITEM + "::" + TRACK_MAP_KEY_PREFIX + "*";
     }
 
     private List<String> allLovPatterns() {

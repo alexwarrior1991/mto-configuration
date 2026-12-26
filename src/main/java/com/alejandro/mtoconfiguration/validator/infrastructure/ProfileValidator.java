@@ -16,10 +16,16 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
+import static com.alejandro.mtoconfiguration.core.constraints.InfrastructureConstraints.COORDINATE_FRACTION_DIGITS;
+import static com.alejandro.mtoconfiguration.core.constraints.InfrastructureConstraints.COORDINATE_INTEGER_DIGITS;
 import static com.alejandro.mtoconfiguration.core.constraints.InfrastructureConstraints.HEIGHT_CANTILEVER_SUPPORT_FRACTION_DIGITS;
 import static com.alejandro.mtoconfiguration.core.constraints.InfrastructureConstraints.HEIGHT_CANTILEVER_SUPPORT_INTEGER_DIGITS;
 import static com.alejandro.mtoconfiguration.core.constraints.InfrastructureConstraints.KP_FRACTION_DIGITS;
 import static com.alejandro.mtoconfiguration.core.constraints.InfrastructureConstraints.KP_INTEGER_DIGITS;
+import static com.alejandro.mtoconfiguration.core.constraints.InfrastructureConstraints.LATITUDE_MAX;
+import static com.alejandro.mtoconfiguration.core.constraints.InfrastructureConstraints.LATITUDE_MIN;
+import static com.alejandro.mtoconfiguration.core.constraints.InfrastructureConstraints.LONGITUDE_MAX;
+import static com.alejandro.mtoconfiguration.core.constraints.InfrastructureConstraints.LONGITUDE_MIN;
 import static com.alejandro.mtoconfiguration.core.constraints.InfrastructureConstraints.POLE_GAUGE_LOCATION_FRACTION_DIGITS;
 import static com.alejandro.mtoconfiguration.core.constraints.InfrastructureConstraints.POLE_GAUGE_LOCATION_INTEGER_DIGITS;
 import static com.alejandro.mtoconfiguration.core.constraints.InfrastructureConstraints.PROFILE_ID_MAX_LENGTH;
@@ -45,6 +51,8 @@ public class ProfileValidator extends NormalEntityValidator<ProfileDTO> {
     private static final String FIELD_HEIGHT_CANTILEVER_SUPPORT = "heightCantileverSupport";
     private static final String FIELD_POLE_GAUGE_LOCATION = "poleGaugeLocation";
     private static final String FIELD_RAIL_POLE_DISTANCE = "railPoleDistance";
+    private static final String FIELD_LATITUDE = "latitude";
+    private static final String FIELD_LONGITUDE = "longitude";
 
     /**
      * El DTO transporta el punto kilométrico como texto pero la columna es {@code NUMERIC(12,3)} y
@@ -74,6 +82,29 @@ public class ProfileValidator extends NormalEntityValidator<ProfileDTO> {
                         ErrorCodes.VALIDATION_OUT_OF_RANGE, FIELD_CANTILEVERS);
 
         validateTechnicalFields(dto, alerts);
+        validateCoordinates(dto, alerts);
+    }
+
+    /**
+     * Las coordenadas del poste (V36), con las mismas reglas y los mismos errores que las del punto de
+     * acceso a la vía ({@code TrackAccessPointValidator}): opcionales, pero van juntas (una sin la otra
+     * no sitúa nada, y la que falta se señala como obligatoria), cada una dentro de su rango y con seis
+     * decimales como mucho.
+     */
+    private void validateCoordinates(ProfileDTO dto, List<Alert> alerts) {
+        check(alerts)
+                .validateRequiredFieldIfTrueCondition(dto.getLatitude() != null, dto.getLongitude(),
+                        ErrorCodes.VALIDATION_REQUIRED_FIELD, FIELD_LONGITUDE)
+                .validateRequiredFieldIfTrueCondition(dto.getLongitude() != null, dto.getLatitude(),
+                        ErrorCodes.VALIDATION_REQUIRED_FIELD, FIELD_LATITUDE)
+                .validateBigDecimalWithPrecision(dto.getLatitude(), COORDINATE_INTEGER_DIGITS,
+                        COORDINATE_FRACTION_DIGITS, ErrorCodes.VALIDATION_OUT_OF_RANGE, FIELD_LATITUDE)
+                .validateRange(dto.getLatitude(), new BigDecimal(LATITUDE_MIN), new BigDecimal(LATITUDE_MAX),
+                        ErrorCodes.VALIDATION_OUT_OF_RANGE, FIELD_LATITUDE)
+                .validateBigDecimalWithPrecision(dto.getLongitude(), COORDINATE_INTEGER_DIGITS,
+                        COORDINATE_FRACTION_DIGITS, ErrorCodes.VALIDATION_OUT_OF_RANGE, FIELD_LONGITUDE)
+                .validateRange(dto.getLongitude(), new BigDecimal(LONGITUDE_MIN), new BigDecimal(LONGITUDE_MAX),
+                        ErrorCodes.VALIDATION_OUT_OF_RANGE, FIELD_LONGITUDE);
     }
 
     /**

@@ -244,12 +244,14 @@ class RedisCacheEvictIT {
     }
 
     @Test
-    @DisplayName("una escritura de infraestructura barre sus caches, las de sus dependientes y el esquema, y nada mas")
+    @DisplayName("una escritura de infraestructura barre sus caches, las de sus dependientes, el esquema y el mapa, y nada mas")
     void unaEscrituraDeInfraestructura() {
         escribir(
                 APP + "::normal:item::DisconnectorService:getById(40)",
                 APP + "::normal:page::DisconnectorService:findAll(0,20)",
                 APP + "::normal:item::TrackSchematicService:getSchematic:3",
+                APP + "::normal:item::TrackMapService:getMap:null:null",
+                APP + "::normal:item::TrackMapService:getMap:4:null",
                 APP + "::normal:item::SectionInsulatorService:getById(50)");
         long lovAntes = clavesVivas().stream().filter(c -> c.contains("::lov:")).count();
 
@@ -259,15 +261,17 @@ class RedisCacheEvictIT {
                 .noneMatch(clave -> clave.contains("ProfileService"))
                 .noneMatch(clave -> clave.contains("DisconnectorService"))
                 .noneMatch(clave -> clave.contains("TrackSchematicService"))
+                .noneMatch(clave -> clave.contains("TrackMapService"))
                 .contains(APP + "::normal:item::TrackService:getById(1)",
                         APP + "::normal:item::SectionInsulatorService:getById(50)");
         assertThat(clavesVivas()).filteredOn(c -> c.contains("::lov:")).hasSize((int) lovAntes);
     }
 
     @Test
-    @DisplayName("una escritura de catalogo barre ese LOV y el esquema, sin arrastrar otro LOV ni los servicios")
+    @DisplayName("una escritura de catalogo barre ese LOV, el esquema y el mapa, sin arrastrar otro LOV ni los servicios")
     void unaEscrituraDeCatalogo() {
-        escribir(APP + "::normal:item::TrackSchematicService:getSchematic:3");
+        escribir(APP + "::normal:item::TrackSchematicService:getSchematic:3",
+                APP + "::normal:item::TrackMapService:getMap:4:null");
 
         service.evictAfterLovWrite("Anchorage");
 
@@ -278,7 +282,8 @@ class RedisCacheEvictIT {
                         APP + "::lov:item::lovIdByCode:Anchorage:A",
                         APP + "::lov:item::AnchorageService:findById(1)",
                         APP + "::lov:list::AnchorageService:findAll",
-                        APP + "::normal:item::TrackSchematicService:getSchematic:3")
+                        APP + "::normal:item::TrackSchematicService:getSchematic:3",
+                        APP + "::normal:item::TrackMapService:getMap:4:null")
                 .contains(
                         APP + "::lov:item::MasterDataService:getAnchorageFoundationByIdAndMapToDTO(1)",
                         APP + "::lov:item::lovIdByCode:AnchorageFoundation:A",

@@ -241,9 +241,50 @@ class ProfileMasterImportIT {
                     .as("cada codigo de " + lov.columna() + " del maestro tiene que llegar a la tabla")
                     .isEqualTo(esperados);
         }
+        // Las coordenadas (V36): solo las trae la Linha Rubi, de sus 'Coord. X' / 'Coord. Y' convertidas a
+        // WGS 84, y todas caen en Oporto y Vila Nova de Gaia. El primer apoyo situado de la via 1, junto
+        // a Casa da Música; lo demas del maestro, sin coordenadas.
+        comprobaciones.assertThat(jdbcTemplate.queryForList("""
+                        select ep.name || ' / ' || t.name || ': ' || count(*)
+                        from profile p join track t on t.id = p.track_id
+                        join execution_package ep on ep.id = t.execution_package_id
+                        where p.latitude is not null group by ep.name, t.name order by 1
+                        """, String.class))
+                .as("los perfiles con coordenadas, por via")
+                .containsExactly("EP RUBI Casa da Musica - Santo Ovidio / TRACK 1: 441",
+                        "EP RUBI Casa da Musica - Santo Ovidio / TRACK 2: 427");
+        comprobaciones.assertThat(jdbcTemplate.queryForObject("""
+                        select count(*) from profile
+                        where latitude is not null
+                          and (latitude not between 41.11 and 41.17 or longitude not between -8.64 and -8.60)
+                        """, Long.class))
+                .as("coordenadas fuera de Oporto y Vila Nova de Gaia").isZero();
+        comprobaciones.assertThat(jdbcTemplate.queryForList("""
+                        select latitude || ' ' || longitude from profile p join track t on t.id = p.track_id
+                        join execution_package ep on ep.id = t.execution_package_id
+                        where ep.name like 'EP RUBI%' and t.name = 'TRACK 1' and p.profile_id = '3503CCA35'
+                        """, String.class))
+                .containsExactly("41.158144 -8.629245");
         comprobaciones.assertAll();
 
+        // Un poste de un EP situado a mano por la API: el maestro no dice nada de sus coordenadas, y
+        // reimportarlo no se las puede quitar.
+        Long situadoAMano = jdbcTemplate.queryForObject("""
+                select min(p.id) from profile p join track t on t.id = p.track_id
+                join execution_package ep on ep.id = t.execution_package_id where ep.name not like 'EP RUBI%'
+                """, Long.class);
+        jdbcTemplate.update("update profile set latitude = 31.669342, longitude = 34.574119 where id = ?",
+                situadoAMano);
+
         ProfileImportReport second = importMaster(false);
+
+        assertThat(jdbcTemplate.queryForList("select latitude || ' ' || longitude from profile where id = ?",
+                String.class, situadoAMano))
+                .as("las coordenadas puestas a mano sobreviven a reimportar un maestro que no las trae")
+                .containsExactly("31.669342 34.574119");
+        assertThat(jdbcTemplate.queryForObject("select count(*) from profile where latitude is not null",
+                Long.class))
+                .as("y las de la Linha Rubi siguen todas").isEqualTo(441 + 427 + 1);
 
         SoftAssertions segundaPasada = new SoftAssertions();
         segundaPasada.assertThat(second.getCreated())

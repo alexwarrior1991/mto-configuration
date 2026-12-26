@@ -9,6 +9,8 @@ import jakarta.persistence.*;
 
 import java.util.LinkedHashSet;
 import java.util.Set;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
@@ -25,10 +27,16 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 
+import static com.alejandro.mtoconfiguration.core.constraints.InfrastructureConstraints.COORDINATE_FRACTION_DIGITS;
+import static com.alejandro.mtoconfiguration.core.constraints.InfrastructureConstraints.COORDINATE_INTEGER_DIGITS;
 import static com.alejandro.mtoconfiguration.core.constraints.InfrastructureConstraints.HEIGHT_CANTILEVER_SUPPORT_FRACTION_DIGITS;
 import static com.alejandro.mtoconfiguration.core.constraints.InfrastructureConstraints.HEIGHT_CANTILEVER_SUPPORT_INTEGER_DIGITS;
 import static com.alejandro.mtoconfiguration.core.constraints.InfrastructureConstraints.KP_FRACTION_DIGITS;
 import static com.alejandro.mtoconfiguration.core.constraints.InfrastructureConstraints.KP_INTEGER_DIGITS;
+import static com.alejandro.mtoconfiguration.core.constraints.InfrastructureConstraints.LATITUDE_MAX;
+import static com.alejandro.mtoconfiguration.core.constraints.InfrastructureConstraints.LATITUDE_MIN;
+import static com.alejandro.mtoconfiguration.core.constraints.InfrastructureConstraints.LONGITUDE_MAX;
+import static com.alejandro.mtoconfiguration.core.constraints.InfrastructureConstraints.LONGITUDE_MIN;
 import static com.alejandro.mtoconfiguration.core.constraints.InfrastructureConstraints.POLE_GAUGE_LOCATION_FRACTION_DIGITS;
 import static com.alejandro.mtoconfiguration.core.constraints.InfrastructureConstraints.POLE_GAUGE_LOCATION_INTEGER_DIGITS;
 import static com.alejandro.mtoconfiguration.core.constraints.InfrastructureConstraints.PROFILE_ID_MAX_LENGTH;
@@ -87,6 +95,8 @@ public class Profile extends CRUDEntity {
     private BigDecimal heightCantileverSupport;
     private BigDecimal poleGaugeLocation;
     private BigDecimal railPoleDistance;
+    private BigDecimal latitude;
+    private BigDecimal longitude;
 
     private Track track;
     private Set<Disconnector> disconnectors = new LinkedHashSet<>();
@@ -210,6 +220,35 @@ public class Profile extends CRUDEntity {
             scale = RAIL_POLE_DISTANCE_FRACTION_DIGITS)
     public BigDecimal getRailPoleDistance() {
         return railPoleDistance;
+    }
+
+    /**
+     * Latitud del poste en grados decimales (WGS 84), como la de un punto de acceso a la vía
+     * ({@code TrackAccessPoint.latitude}, V28). Opcional, pero va con la longitud: las dos o ninguna
+     * (V36). Es lo que sitúa el poste en el mapa ({@code GET /tracks/map}); los cuadernos de montaje
+     * de los EP no la traen, y el de la Linha Rubi sí.
+     */
+    @DecimalMin(LATITUDE_MIN)
+    @DecimalMax(LATITUDE_MAX)
+    @Digits(integer = COORDINATE_INTEGER_DIGITS, fraction = COORDINATE_FRACTION_DIGITS)
+    @Column(name = "LATITUDE",
+            precision = COORDINATE_INTEGER_DIGITS + COORDINATE_FRACTION_DIGITS,
+            scale = COORDINATE_FRACTION_DIGITS,
+            nullable = true)
+    public BigDecimal getLatitude() {
+        return latitude;
+    }
+
+    /** Longitud del poste en grados decimales (WGS 84). Opcional, con la latitud. */
+    @DecimalMin(LONGITUDE_MIN)
+    @DecimalMax(LONGITUDE_MAX)
+    @Digits(integer = COORDINATE_INTEGER_DIGITS, fraction = COORDINATE_FRACTION_DIGITS)
+    @Column(name = "LONGITUDE",
+            precision = COORDINATE_INTEGER_DIGITS + COORDINATE_FRACTION_DIGITS,
+            scale = COORDINATE_FRACTION_DIGITS,
+            nullable = true)
+    public BigDecimal getLongitude() {
+        return longitude;
     }
 
     /**
