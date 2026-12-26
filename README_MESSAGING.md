@@ -1180,7 +1180,7 @@ Dos detalles que suelen confundir:
 
 ### 10.3. Qué pasa sin trazabilidad
 
-Si `management.tracing.enabled=false` no hay beans `Tracer` ni `Propagator`, y el outbox usa `NoOpOutboxTracing`: no captura nada, no abre ningún ámbito y publica exactamente igual. **Publicar eventos es el trabajo del outbox; trazarlos es un extra que no puede condicionar su arranque.** Lo mismo vale para un contexto corrupto en la tabla: se registra un aviso y el mensaje sale.
+Sin el bridge de trazas en el classpath no hay beans `Tracer` ni `Propagator`, y el outbox usa `NoOpOutboxTracing` (con `management.tracing.export.enabled=false`, lo que apaga `MTO_TRACING_ENABLED`, los hay: se sigue trazando y propagando, y solo deja de exportarse): no captura nada, no abre ningún ámbito y publica exactamente igual. **Publicar eventos es el trabajo del outbox; trazarlos es un extra que no puede condicionar su arranque.** Lo mismo vale para un contexto corrupto en la tabla: se registra un aviso y el mensaje sale.
 
 Las columnas `trace_parent` y `trace_state` admiten nulos por lo mismo: los mensajes anteriores a `V4` no lo tienen, y tampoco lo tendrán los eventos generados fuera de una petición trazada (una tarea programada, por ejemplo).
 
