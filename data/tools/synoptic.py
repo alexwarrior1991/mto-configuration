@@ -64,6 +64,9 @@ HEADER_SEARCH_ROWS = 12
 MULTI_FIELDS = ("SECTIONING", "EQUIPMENT")
 SINGLE_LOV_FIELDS = ("SUPPORT_TYPE", "POLE_TYPE", "FOUNDATION", "ASSEMBLY_CONFIGURATION")
 CANTILEVER_FIELDS = ("CANTILEVER_TYPE", "STAGGER", "CW_HEIGHT")
+# La posicion del apoyo en el plano ('Coord. X' / 'Coord. Y'), tal como esta en la celda: lo que
+# valen y a que se convierten lo decide quien las usa (build_profile_master.py).
+COORDINATE_FIELDS = ("COORD_X", "COORD_Y")
 
 FIELD_ENTITY = {
     "SECTIONING": "Sectioning",
@@ -449,6 +452,7 @@ def synoptic_records(layout: SynopticLayout, marker, cfg):
             "span": first_value(row, single.get("SPAN")), "span_between": False,
             "single": {field: first_value(row, single.get(field)) for field in SINGLE_LOV_FIELDS},
             "rail_pole_distance": first_value(row, single.get("RAIL_POLE_DISTANCE")),
+            "coordinates": {field: first_value(row, single.get(field)) for field in COORDINATE_FIELDS},
             "multi": {field: [] for field in MULTI_FIELDS},
             "cantilever": [
                 {field: first_value(row, single.get(field)) for field in CANTILEVER_FIELDS},
@@ -584,6 +588,9 @@ def merge_records(primary, block: Block, sheet, secondary, other: SynopticLayout
         record["rail_pole_distance"] = take(
             "RAIL_POLE_DISTANCE", item["rail_pole_distance"], extra["rail_pole_distance"],
             "RAIL_POLE_DISTANCE" in block.single)
+        record["coordinates"] = {
+            field: take(field, item["coordinates"][field], extra["coordinates"][field],
+                        field in block.single) for field in COORDINATE_FIELDS}
         record["single"] = {field: take(field, item["single"][field], extra["single"][field],
                                         field in block.single) for field in SINGLE_LOV_FIELDS}
         record["cantilever"] = [

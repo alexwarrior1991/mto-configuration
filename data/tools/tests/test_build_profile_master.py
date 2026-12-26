@@ -12,6 +12,7 @@ no esta.
 
 import collections
 import importlib.util
+import math
 import os
 import unittest
 from decimal import Decimal
@@ -31,6 +32,7 @@ def _load(name):
 
 bpm = _load("build_profile_master")
 common = _load("workbook_common")
+geodesy = _load("geodesy")
 
 ARM_TYPES = ["BC", "BCE", "BS", "BTC", "PH", "PH-C", "PH-Q", "PHC", "PHQ"]
 
@@ -558,6 +560,80 @@ class PrimitivasCompartidas(unittest.TestCase):
         self.assertIsNone(common.find_header_row([titulo, [None] * 16, [None] * 16]))
 
 
+class CoordenadasDeUnPoste(unittest.TestCase):
+    """De los metros del plano portugues (ETRS89 / PT-TM06) a latitud y longitud WGS 84."""
+
+    # Calculados con pyproj 3.7 (EPSG:3763 -> EPSG:4326), que no es una dependencia del
+    # generador: se dejan aqui para fijar la formula escrita a mano en geodesy.py.
+    #   (x, y) en metros -> (latitud, longitud) en grados
+    PYPROJ = [
+        ((-41642.72, 165559.40), (41.158143718, -8.629245362)),   # primer apoyo situado de la via 1
+        ((-39786.67, 160684.95), (41.114346738, -8.606817005)),   # el ultimo, pasado Santo Ovidio
+        ((-41029.06, 162345.21), (41.129234145, -8.621719526)),   # a media linea
+        ((60000.0, -250000.0), (37.414201185, -7.455349516)),     # el Algarve: lejos del origen
+        ((0.0, 0.0), (39.668258333, -8.133108333)),               # el origen de la proyeccion
+    ]
+    TOLERANCE = 1e-6                                              # grados: unos once centimetros
+
+    def test_la_inversa_de_la_mercator_transversa_coincide_con_pyproj(self):
+        for (x, y), (latitude, longitude) in self.PYPROJ:
+            with self.subTest(x=x, y=y):
+                got = geodesy.pt_tm06_to_wgs84(x, y)
+                self.assertAlmostEqual(got[0], latitude, delta=self.TOLERANCE)
+                self.assertAlmostEqual(got[1], longitude, delta=self.TOLERANCE)
+
+    def test_el_origen_es_el_de_pt_tm06(self):
+        # 39° 40' 05,73" N, 8° 07' 59,19" O.
+        self.assertAlmostEqual(geodesy.ORIGIN_LATITUDE, 39.668258333, places=9)
+        self.assertAlmostEqual(geodesy.CENTRAL_MERIDIAN, -8.133108333, places=9)
+
+    def test_la_caja_es_portugal_continental(self):
+        self.assertTrue(geodesy.in_mainland_portugal(-41642.72, 165559.40))      # Oporto
+        self.assertTrue(geodesy.in_mainland_portugal(60000.0, -250000.0))        # el Algarve
+        self.assertFalse(geodesy.in_mainland_portugal(-4198153, 164881.64))      # sin el punto decimal
+        self.assertFalse(geodesy.in_mainland_portugal(-422138.62, 164271.79))    # una cifra de mas
+        self.assertFalse(geodesy.in_mainland_portugal(-41642.72, 1655594.0))
+
+    def test_las_celdas_del_libro_salen_con_seis_decimales(self):
+        # Texto con punto, texto con coma y numero: las tres formas en que estan en RUBI.xlsx.
+        for x, y in (("-41642.72", "165559.40"), ("-41642,72", "165559,40"), (-41642.72, 165559.4)):
+            with self.subTest(x=x, y=y):
+                self.assertEqual(bpm.profile_coordinates(x, y), (41.158144, -8.629245, None))
+
+    def test_sin_coordenadas_no_hay_nada_que_decir(self):
+        for x, y in ((None, None), ("", ""), (" ", None), ("-", "-")):
+            with self.subTest(x=x, y=y):
+                self.assertEqual(bpm.profile_coordinates(x, y), (None, None, None))
+
+    def test_lo_que_no_situa_nada_no_se_adivina(self):
+        casos = [
+            (-4198153, "164881.64", bpm.COORDINATE_OUT_OF_RANGE),          # -41981,53 sin el punto
+            ("-422138.62", "164271.79", bpm.COORDINATE_OUT_OF_RANGE),
+            ("3709CCA186_", "161424.14", bpm.COORDINATE_NOT_A_NUMBER),
+            ("-41642.72", "norte", bpm.COORDINATE_NOT_A_NUMBER),
+            ("NaN", "165559.40", bpm.COORDINATE_NOT_A_NUMBER),
+            ("-41642.72", None, bpm.COORDINATE_INCOMPLETE),
+            ("", "165559.40", bpm.COORDINATE_INCOMPLETE),
+        ]
+        for x, y, motivo in casos:
+            with self.subTest(x=x, y=y):
+                self.assertEqual(bpm.profile_coordinates(x, y), (None, None, motivo))
+
+    def test_las_columnas_del_maestro(self):
+        columnas = bpm.SHEETS["PROFILES"]
+        self.assertEqual(columnas[columnas.index("RAIL_POLE_DISTANCE") + 1:columnas.index("ENABLED")],
+                         ["LATITUDE", "LONGITUDE"])
+
+    def test_una_hoja_hr_track_no_trae_coordenadas(self):
+        # Los once libros de los EP no las tienen: las dos columnas salen vacias.
+        master = bpm.Master()
+        hoja = FakeSheet("HR Track 1", [pad(r) for r in LecturaDeUnaHojaDeTrazado.sheet_rows()])
+        bpm.read_track(hoja, "EP1", {"name": "VIA 1"}, CFG, master)
+        self.assertEqual(len(master.profiles), 2)
+        self.assertIsNone(master.profiles[0].get("LATITUDE"))
+        self.assertIsNone(master.profiles[0].get("LONGITUDE"))
+
+
 @unittest.skipUnless(os.path.exists(MASTER), "data/profile-master.xlsx no generado")
 class SeccionamientoDesdeElLibroRevisado(unittest.TestCase):
     """Las tres hojas del seccionamiento salen del libro de revision del plano, ya revisado."""
@@ -938,6 +1014,54 @@ class MaestroDePerfilesGenerado(unittest.TestCase):
         """Un hueco ya cerrado tiene que salir de la lista, o deja de protegerse nada."""
         aparecidos = {(r["TIPO"], r["VALOR"]) for r in self.unknown}
         self.assertEqual(self.HUECOS_CONOCIDOS - aparecidos, set())
+
+    def test_solo_la_linha_rubi_trae_coordenadas(self):
+        situados = [p for p in self.profiles if p["LATITUDE"] is not None or p["LONGITUDE"] is not None]
+        # Las dos o ninguna, que es lo que exige la columna (ck_profile_coordinates).
+        self.assertEqual([p for p in situados if p["LATITUDE"] is None or p["LONGITUDE"] is None], [])
+        self.assertEqual({p["EP"] for p in situados}, {"RUBI"})
+        por_via = collections.Counter(p["VIA"] for p in situados)
+        # 874 celdas con coordenadas en las hojas 'VIA 1' y 'VIA 2' (y una mas de un apoyo que
+        # solo esta en el Sinóptico): seis no situan nada y una es de una fila sin apoyo.
+        self.assertEqual(por_via, {"TRACK 1": 441, "TRACK 2": 427})
+        # Todas en Oporto y Vila Nova de Gaia, entre Casa da Música y Santo Ovídio.
+        for perfil in situados:
+            self.assertTrue(41.11 < perfil["LATITUDE"] < 41.17, perfil)
+            self.assertTrue(-8.64 < perfil["LONGITUDE"] < -8.60, perfil)
+            self.assertEqual(round(perfil["LATITUDE"], 6), perfil["LATITUDE"])
+            self.assertEqual(round(perfil["LONGITUDE"], 6), perfil["LONGITUDE"])
+
+    def test_la_linea_empieza_en_casa_da_musica_y_acaba_en_santo_ovidio(self):
+        def metros(a, b):
+            # Aproximacion plana, de sobra a esta distancia: 111.320 m por grado de latitud.
+            norte = (a[0] - b[0]) * 111320
+            este = (a[1] - b[1]) * 111320 * math.cos(math.radians(a[0]))
+            return math.hypot(norte, este)
+
+        via = [(p["LATITUDE"], p["LONGITUDE"]) for p in self.profiles
+               if p["EP"] == "RUBI" and p["VIA"] == "TRACK 1" and p["LATITUDE"] is not None]
+        self.assertLess(metros(via[0], (41.1608, -8.6285)), 400)      # la estacion de Casa da Música
+        self.assertLess(metros(via[-1], (41.1157, -8.6063)), 400)     # la de Santo Ovídio
+        # Y de un poste al siguiente no hay saltos: una coordenada mal convertida lo daria.
+        self.assertLess(max(metros(a, b) for a, b in zip(via, via[1:])), 400)
+
+    def test_las_coordenadas_que_no_situan_nada_salen_con_su_motivo(self):
+        motivos = collections.Counter(
+            (d["MOTIVO"], d["HOJA"]) for d in self.discarded if str(d["MOTIVO"]).startswith("coordenada"))
+        self.assertEqual(motivos, {
+            (bpm.COORDINATE_OUT_OF_RANGE, "VIA 1 / VIA 1"): 4,     # la X con una cifra de mas
+            (bpm.COORDINATE_OUT_OF_RANGE, "VIA 2 / VIA 2"): 1,     # la X sin el punto decimal
+            (bpm.COORDINATE_NOT_A_NUMBER, "VIA 2 / VIA 2"): 1,     # el nombre de un apoyo en la X
+        })
+        afectados = {"3600CCA39", "3600CCA41", "3600CCA43", "3701CCA03", "3504CCA02", "3709CCA186"}
+        for perfil in self.profiles:
+            if perfil["EP"] == "RUBI" and perfil["PROFILE_ID"] in afectados:
+                self.assertEqual((perfil["LATITUDE"], perfil["LONGITUDE"], perfil["ENABLED"], perfil["REVISAR"]),
+                                 (None, None, "SI", "SI"), perfil)
+        # Lo que decia la celda sigue en NO_MAPEADO, y solo eso: las demas coordenadas ya son un campo.
+        celdas = [u for u in self.unmapped if str(u["COLUMNA"]).startswith("Coord.")]
+        self.assertEqual({u["PROFILE_ID"] for u in celdas}, afectados)
+        self.assertEqual(len(celdas), 12)
 
     def test_estan_las_180_vias_declaradas(self):
         # 179 hojas menos las 3 vacias, que se declaran con 'skip'. Las dos de EP9A que

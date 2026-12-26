@@ -212,7 +212,7 @@ BRETELLE = [
 # en espanol y la segunda mensula en las columnas SIN cabecera pegadas a la derecha de
 # 'Consolas', 'Alt. FC' y 'Desalinhamentos' (y el segundo equipo, a la de 'Equipamentos').
 # Es la que manda sobre el Sinóptico (ROWS), que la completa.
-VIA_HEADER = ["SUPORTE", "Vão (m)", "P.K.\n(vía 1)", "P.K.\nAbs.vía 1", "Coord. X", "Tipología",
+VIA_HEADER = ["SUPORTE", "Vão (m)", "P.K.\n(vía 1)", "P.K.\nAbs.vía 1", "Coord. X", "Coord. Y", "Tipología",
               "Implantação (m)", "Tipologia", "Tipo de Suporte", "Maciços", "Consolas", None,
               "L tubos consola (m)", "Alt. FC (m)", None, "Desalinhamentos", None, "Seccionamento",
               "Equipamentos associados ", None, None]
@@ -222,7 +222,7 @@ VIA_NAMES = [" ".join(str(name).split()) if name is not None else None for name 
 def via(**cells):
     """Una fila de la hoja de via. 'x2' es la gemela de la columna 'x'."""
     keys = {"id": "SUPORTE", "vao": "Vão (m)", "kp": "P.K. (vía 1)", "abs": "P.K. Abs.vía 1",
-            "x": "Coord. X", "fun": "Tipología", "imp": "Implantação (m)", "sys": "Tipologia",
+            "x": "Coord. X", "y": "Coord. Y", "fun": "Tipología", "imp": "Implantação (m)", "sys": "Tipologia",
             "pole": "Tipo de Suporte", "mac": "Maciços", "con": "Consolas", "alt": "Alt. FC (m)",
             "des": "Desalinhamentos", "sec": "Seccionamento", "eq": "Equipamentos associados"}
     values = [None] * len(VIA_HEADER)
@@ -240,22 +240,26 @@ VIA_ROWS = [
     via(id="Fin Anden Casa Da Música (00+040)", vao=6.2),
     # Fila 8: otro poste que en el Sinóptico (C860-A), sin el 'Seccionamento' que alli trae
     # la fila intermedia, y con la altura de la SEGUNDA mensula, que el Sinóptico no tiene.
-    via(id="3504CCA19", kp=1061, abs=33744.6, x=-41642.72, fun="SE", sys="Rígida", pole="C859-A",
-        des=-12, alt=3.8, des2="+20", alt2=3.9),
+    # Sus coordenadas son texto, como en el libro de verdad: metros ETRS89 / PT-TM06.
+    via(id="3504CCA19", kp=1061, abs=33744.6, x="-41642.72", y="165559.40", fun="SE", sys="Rígida",
+        pole="C859-A", des=-12, alt=3.8, des2="+20", alt2=3.9),
     via(vao=10),
-    via(id="3505CCA01A", kp=1120.2, fun="Elev.", sys="Consola", pole="Pendulo 140", mac="Anc. Sot.",
-        imp="1,5", des="+10", alt=3.83, con="B. Fun."),
+    # La X sin el punto decimal (-41981,53): cae fuera de Portugal y no se adivina.
+    via(id="3505CCA01A", kp=1120.2, x=-4198153, y="164881.64", fun="Elev.", sys="Consola",
+        pole="Pendulo 140", mac="Anc. Sot.", imp="1,5", des="+10", alt=3.83, con="B. Fun."),
     via(vao=10.6, eq="Disp. Transic.", sec="Transição Catenaria"),
     # Fila 12: dos mensulas y dos equipos, los segundos en las gemelas.
-    via(id="3505CCA07", kp=1146.96, vao=6.3, fun="S/E A/S", sys="Funicular", pole="-",
+    # En la columna de la X, el nombre de otro apoyo.
+    via(id="3505CCA07", kp=1146.96, x="3709CCA186_", y="161424.14", vao=6.3, fun="S/E A/S", sys="Funicular", pole="-",
         mac="Fixaçao Muro", des="+20", alt=3.8, con="Delta", con2="B.Fun.", des2="+10", alt2=3.84,
         eq="Ancoraem 2HC", eq2="Caix. Imped."),
     # Fila 13: el mismo apoyo que 3713CCA09 del Sinóptico (mismo KP), con el nombre de antes
     # de renumerar la zona.
-    via(id="3713CCA10", kp=6392, fun="A/S", sys="-", pole="HEA 280 G.", mac="Poste parede",
-        eq="Ancoraem coneção Sto Ov."),
-    # Fila 14: el mismo nombre que en el Sinóptico y otro KP.
-    via(id="3711CCA113", kp=6180, fun="Aislad.", sys="Rígida", pole="Marquise", mac="M1",
+    # La coma decimal tambien vale.
+    via(id="3713CCA10", kp=6392, x="-39786,67", y=160684.95, fun="A/S", sys="-", pole="HEA 280 G.",
+        mac="Poste parede", eq="Ancoraem coneção Sto Ov."),
+    # Fila 14: el mismo nombre que en el Sinóptico y otro KP. Solo trae la Y.
+    via(id="3711CCA113", kp=6180, y="160811.02", fun="Aislad.", sys="Rígida", pole="Marquise", mac="M1",
         des="+4", alt=3.8),
     # Fila 15: un apoyo que el Sinóptico no tiene.
     via(id="3713CCA99", kp=6500, sys="Rígida"),
@@ -707,7 +711,7 @@ class LaHojaDeUnaVia(unittest.TestCase):
         equipo = VIA_NAMES.index("Equipamentos associados")
         self.assertEqual(self.block.multi["EQUIPMENT"], [equipo, equipo + 1])
         # Solo UNA: la siguiente sin cabecera ya no es de ningun campo.
-        self.assertEqual(dict(self.layout.shared), {"sin cabecera U": equipo + 2})
+        self.assertEqual(dict(self.layout.shared), {"sin cabecera V": equipo + 2})
 
     def test_sin_la_via_declarada_la_hoja_no_se_adivina(self):
         master = bpm.Master()
@@ -770,8 +774,47 @@ class MandaLaHojaDeLaVia(unittest.TestCase):
                               ("Cabos feeder longitudinais V1", "2 FA")}, anotaciones)
         # Las que tiene la hoja de la via salen de ella, una vez.
         self.assertIn(("P.K. Abs.vía 1", "33744.6"), anotaciones)
-        self.assertIn(("Coord. X", "-41642.72"), anotaciones)
+        # Las coordenadas ya no son una columna sin campo: van a LATITUDE / LONGITUDE.
+        self.assertNotIn("Coord. X", {columna for columna, _ in anotaciones})
+        self.assertNotIn("Coord. Y", {columna for columna, _ in anotaciones})
         self.assertNotIn("P.K. Abs.via 1", {columna for columna, _ in anotaciones})
+
+    def test_las_coordenadas_del_plano_salen_como_latitud_y_longitud(self):
+        # 'Coord. X' / 'Coord. Y' son metros ETRS89 / PT-TM06; el maestro lleva grados WGS 84 con
+        # seis decimales. Los esperados estan calculados con pyproj (EPSG:3763 -> EPSG:4326).
+        perfil = self.by_id["3504CCA19"]
+        self.assertEqual((perfil["LATITUDE"], perfil["LONGITUDE"]), (41.158144, -8.629245))
+        self.assertEqual(perfil["REVISAR"], "NO")
+        con_coma = self.by_id["3713CCA10"]
+        self.assertEqual((con_coma["LATITUDE"], con_coma["LONGITUDE"]), (41.114347, -8.606817))
+        # Un apoyo sin coordenadas en su hoja se queda sin ellas, sin motivo que apuntar.
+        self.assertEqual((self.by_id["1-00.01"]["LATITUDE"], self.by_id["1-00.01"]["LONGITUDE"]),
+                         (None, None))
+        self.assertFalse([n for n in self.notes if n[2] == 6 and "coordenada" in n[0]])
+
+    def test_una_coordenada_que_no_situa_nada_no_se_adivina(self):
+        casos = {
+            "3505CCA01A": (10, bpm.COORDINATE_OUT_OF_RANGE,
+                           "3505CCA01A: Coord. X = -4198153, Coord. Y = 164881.64",
+                           {("Coord. X", "-4198153"), ("Coord. Y", "164881.64")}),
+            "3505CCA07": (12, bpm.COORDINATE_NOT_A_NUMBER,
+                          "3505CCA07: Coord. X = 3709CCA186_, Coord. Y = 161424.14",
+                          {("Coord. X", "3709CCA186_"), ("Coord. Y", "161424.14")}),
+            "3711CCA113": (14, bpm.COORDINATE_INCOMPLETE,
+                           "3711CCA113: Coord. X = (vacia), Coord. Y = 160811.02",
+                           {("Coord. Y", "160811.02")}),
+        }
+        for code, (fila, motivo, detalle, celdas) in casos.items():
+            with self.subTest(code):
+                perfil = self.by_id[code]
+                # Sin coordenadas, pero el perfil se carga igual: solo pide que alguien lo mire.
+                self.assertEqual((perfil["LATITUDE"], perfil["LONGITUDE"]), (None, None))
+                self.assertEqual((perfil["ENABLED"], perfil["REVISAR"]), ("SI", "SI"))
+                self.assertIn((motivo, "VIA 1 / VIA 1", fila, detalle), self.notes)
+                # Lo que decia la celda no se pierde: sigue en NO_MAPEADO.
+                anotaciones = {(u["COLUMNA"], u["VALOR"]) for u in self.master.unmapped
+                               if u["PROFILE_ID"] == code and u["COLUMNA"].startswith("Coord.")}
+                self.assertEqual(anotaciones, celdas)
 
     def test_un_apoyo_renumerado_se_casa_por_su_kp_y_lleva_el_nombre_de_la_hoja_de_la_via(self):
         self.assertNotIn("3713CCA09", self.by_id)

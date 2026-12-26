@@ -185,6 +185,9 @@ public class ProfileMasterParser {
                             decimal(row, columns.get("HEIGHT_CANTILEVER_SUPPORT")),
                             decimal(row, columns.get("POLE_GAUGE_LOCATION")),
                             decimal(row, columns.get("RAIL_POLE_DISTANCE")),
+                            // V36: opcionales; los maestros anteriores no traen las columnas.
+                            decimal(row, columns.get("LATITUDE")),
+                            decimal(row, columns.get("LONGITUDE")),
                             flag(text(row, columns.get(COL_ENABLED))),
                             index + 1);
                 });

@@ -203,6 +203,49 @@ class ProfileMasterParserTest {
         }
 
         @Test
+        @DisplayName("sin las columnas LATITUDE y LONGITUDE (un maestro de antes de V36) el perfil se lee sin coordenadas")
+        void sinColumnasDeCoordenadas() throws IOException {
+            ProfileMasterParser.ProfileMasterContent content = parser.parseAll(workbook(Map.of(
+                    ProfileMasterParser.PROFILES_SHEET, List.<String[]>of(new String[]{
+                            "EP6", "TRACK 1 HERZLIYA", "83-1.02", "83063.410", "DEFINITIVE",
+                            "", "", "", "", "", "", "", "", "", "",
+                            "52.000", "200", "1475", "-4960", "SI", "NO", "HR Track 1 HER", "8"}))));
+
+            ProfileMasterRow row = content.profiles().getFirst();
+            assertThat(row.latitude()).isNull();
+            assertThat(row.longitude()).isNull();
+            assertThat(row.enabled()).isTrue();
+        }
+
+        @Test
+        @DisplayName("LATITUDE y LONGITUDE se leen como numero, con su signo; vacias, sin coordenadas")
+        void coordenadas() throws IOException {
+            Map<String, String[]> headers = new LinkedHashMap<>(HEADERS);
+            headers.put(ProfileMasterParser.PROFILES_SHEET, new String[]{
+                    "EP", "VIA", "PROFILE_ID", "KP", "PROFILE_STATUS", "RAIL_POLE_DISTANCE", "LATITUDE",
+                    "LONGITUDE", "ENABLED"});
+
+            ProfileMasterParser.ProfileMasterContent content = parser.parseAll(workbook(headers, Map.of(
+                    ProfileMasterParser.PROFILES_SHEET, List.of(
+                            new String[]{"RUBI", "TRACK 1", "3503CCA35", "197.86", "DEFINITIVE", "", "41.158144",
+                                    "-8.629245", "SI"},
+                            new String[]{"RUBI", "TRACK 1", "3600CCA39", "1500.2", "DEFINITIVE", "", "", "", "SI"},
+                            new String[]{"RUBI", "TRACK 1", "3600CCA41", "1520.2", "DEFINITIVE", "", "norte",
+                                    "-8.63", "SI"}))));
+
+            assertThat(content.profiles()).hasSize(3);
+            ProfileMasterRow situado = content.profiles().get(0);
+            assertThat(situado.latitude()).isEqualByComparingTo("41.158144");
+            assertThat(situado.longitude()).isEqualByComparingTo("-8.629245");
+            assertThat(situado.enabled()).isTrue();
+            assertThat(content.profiles().get(1).latitude()).isNull();
+            assertThat(content.profiles().get(1).longitude()).isNull();
+            // Lo ilegible se queda a nulo, como cualquier numero: con la otra informada, lo rechaza el validador.
+            assertThat(content.profiles().get(2).latitude()).isNull();
+            assertThat(content.profiles().get(2).longitude()).isEqualByComparingTo("-8.63");
+        }
+
+        @Test
         @DisplayName("el orden de las columnas no importa: se buscan por nombre")
         void columnasEnOtroOrden() throws IOException {
             Map<String, String[]> headers = new LinkedHashMap<>(HEADERS);

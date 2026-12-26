@@ -102,6 +102,8 @@ class ProfileMasterTemplateTest {
             assertThat(profile.orderInTrack()).isEqualTo(1);
             assertThat(profile.span()).isEqualByComparingTo("53.3");
             assertThat(profile.railPoleDistance()).isEqualByComparingTo("550");
+            assertThat(profile.latitude()).isEqualByComparingTo("41.160812");
+            assertThat(profile.longitude()).isEqualByComparingTo("-8.628512");
             assertThat(profile.lov().supportType()).isEqualTo("S-1T-W");
             CantileverMasterRow cantilever = content.cantilevers().getFirst();
             assertThat(cantilever.slot()).isEqualTo(1);

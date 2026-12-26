@@ -1212,6 +1212,10 @@ synoptic:
     desalinhamentos: STAGGER                # la hoja 'VIA 2' lo escribe sin la unidad
     desalinhamentos2 (cm): {field: STAGGER, slot: 2}
     alt. fc (m): CW_HEIGHT
+    # La posicion del apoyo en el plano: metros ETRS89 / PT-TM06 (EPSG:3763), que el
+    # generador de perfiles convierte a latitud y longitud (data/tools/geodesy.py).
+    coord. x: COORD_X
+    coord. y: COORD_Y
 
   # Campos con columna GEMELA en las hojas de via: la segunda mensula del apoyo (y el
   # segundo equipo) no tiene cabecera propia y va en la columna SIN cabecera pegada a la
@@ -1232,8 +1236,6 @@ synoptic:
     - canalização
     - caixa
     - ocupação
-    - coord. x
-    - coord. y
 
   # Columnas sin campo que no son de una via sino de la fila: se conservan en NO_MAPEADO
   # en las dos vias. 'Tipología' sin marca (TIPO R / TIPO D e E) NO es la funcion del

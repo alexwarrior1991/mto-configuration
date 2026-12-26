@@ -33,6 +33,7 @@ public class ProfileMasterTemplate {
     private static final String METRES_KP = "Metros, con signo y punto decimal (hasta 3 decimales)";
     private static final String METRES = "Metros, hasta 3 decimales";
     private static final String WHOLE_MM = "Milímetros, número entero";
+    private static final String DEGREES = "Grados decimales con punto decimal (hasta 6 decimales)";
 
     private static final Column ENABLED = new Column("ENABLED", REQUIRED, YES_NO_FORMAT,
             "SI carga la fila; NO, o vacía, la deja fuera y el informe la cuenta como omitida. También valen S, X, "
@@ -180,6 +181,12 @@ public class ProfileMasterTemplate {
                                 "Desnivel de la cabeza del carril a la base del soporte: positivo, la base queda por "
                                         + "debajo (un mástil); negativo, por encima (un soporte de túnel o de muro).",
                                 "550"),
+                        new Column("LATITUDE", OPTIONAL, DEGREES + ", de -90 a 90",
+                                "Latitud del poste (WGS 84): lo sitúa en el mapa. Va con LONGITUDE: las dos o "
+                                        + "ninguna. Vacías las dos, el perfil conserva las coordenadas que tuviera.",
+                                "41.160812"),
+                        new Column("LONGITUDE", OPTIONAL, DEGREES + ", de -180 a 180",
+                                "Longitud del poste (WGS 84). El oeste de Greenwich va en negativo.", "-8.628512"),
                         ENABLED));
     }
 

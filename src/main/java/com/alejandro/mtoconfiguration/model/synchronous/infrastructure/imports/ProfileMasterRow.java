@@ -14,6 +14,11 @@ import java.math.BigDecimal;
  *                     ordena los perfiles desde V18, porque con dos tramos concatenados el KP
  *                     ya no vale: el segundo reinicia la kilometracion.
  * @param span         vano <b>hasta el perfil siguiente</b>, en metros.
+ * @param latitude     latitud del poste en grados decimales (WGS 84), columna {@code LATITUDE}
+ *                     (V36). {@code null} si la celda va vacia o el maestro no trae la columna:
+ *                     entonces la fila no dice nada de las coordenadas, y el importador conserva
+ *                     las que el perfil tuviera (ver {@code InfrastructureUpsertService.upsertProfile}).
+ * @param longitude    longitud, columna {@code LONGITUDE}; va con la latitud.
  */
 public record ProfileMasterRow(
         String executionPackage,
@@ -27,7 +32,18 @@ public record ProfileMasterRow(
         BigDecimal heightCantileverSupport,
         BigDecimal poleGaugeLocation,
         BigDecimal railPoleDistance,
+        BigDecimal latitude,
+        BigDecimal longitude,
         boolean enabled,
         int sourceRow
 ) {
+
+    /** Una fila sin coordenadas: la de un maestro anterior a V36, o la de un poste sin situar. */
+    public ProfileMasterRow(String executionPackage, String track, String profileId, String kp,
+                            Integer orderInTrack, String profileStatus, ProfileLovCodes lov, BigDecimal span,
+                            BigDecimal heightCantileverSupport, BigDecimal poleGaugeLocation,
+                            BigDecimal railPoleDistance, boolean enabled, int sourceRow) {
+        this(executionPackage, track, profileId, kp, orderInTrack, profileStatus, lov, span,
+                heightCantileverSupport, poleGaugeLocation, railPoleDistance, null, null, enabled, sourceRow);
+    }
 }

@@ -58,7 +58,9 @@ from workbook_common import (  # noqa: E402  (necesita el sys.path de arriba)
     split_steady_arm,
     squash,
 )
+from geodesy import in_mainland_portugal, pt_tm06_to_wgs84  # noqa: E402
 from synoptic import (  # noqa: E402
+    COORDINATE_FIELDS,
     MULTI_FIELDS,
     SINGLE_LOV_FIELDS,
     declared_tracks,
@@ -314,6 +316,41 @@ def apply_supposed_kp(supposed, index, *, code, ep, sheet, row, master: Master):
     master.discard(motivo=SUPPOSED_KP_REASON, ep=ep, hoja=sheet,
                    fila=row, detalle=f"{code} -> {middle} ({vecinos})")
     return middle
+
+
+# Las coordenadas del maestro: grados decimales con seis decimales (unos once centimetros), que
+# es lo que cabe en la columna (numeric(9, 6), como las de un punto de acceso a la via).
+COORDINATE_DECIMALS = 6
+COORDINATE_LABELS = ("Coord. X", "Coord. Y")
+COORDINATE_NOT_A_NUMBER = "coordenada que no es un numero: el perfil sale sin coordenadas"
+COORDINATE_INCOMPLETE = "coordenada incompleta (falta la X o la Y): el perfil sale sin coordenadas"
+COORDINATE_OUT_OF_RANGE = ("coordenada fuera de Portugal continental (ETRS89 / PT-TM06): "
+                           "el perfil sale sin coordenadas")
+
+
+def profile_coordinates(x, y):
+    """(latitud, longitud, motivo) de las celdas 'Coord. X' y 'Coord. Y' de un apoyo.
+
+    Las celdas traen metros en la proyeccion oficial portuguesa (ETRS89 / PT-TM06) y el
+    maestro lleva latitud y longitud WGS 84 con seis decimales (geodesy.py). Sin ninguna de
+    las dos, el apoyo no tiene coordenadas y no hay nada que decir: (None, None, None).
+
+    Nada se adivina. Una coordenada que no es un numero ('3709CCA186_' en la columna de la
+    X), a la que le falta su pareja o que cae fuera de Portugal continental (-4198153 es
+    -41981,53 sin el punto decimal, pero eso no lo dice la celda) deja el apoyo SIN
+    coordenadas y devuelve el motivo, para DESCARTADOS.
+    """
+    if is_blank(x) and is_blank(y):
+        return None, None, None
+    if is_blank(x) or is_blank(y):
+        return None, None, COORDINATE_INCOMPLETE
+    east, north = to_decimal(x), to_decimal(y)
+    if east is None or north is None or not (east.is_finite() and north.is_finite()):
+        return None, None, COORDINATE_NOT_A_NUMBER
+    if not in_mainland_portugal(float(east), float(north)):
+        return None, None, COORDINATE_OUT_OF_RANGE
+    latitude, longitude = pt_tm06_to_wgs84(float(east), float(north))
+    return round(latitude, COORDINATE_DECIMALS), round(longitude, COORDINATE_DECIMALS), None
 
 
 def fit_numeric(field, value, *, ep, sheet, row, master: Master):
@@ -1031,6 +1068,25 @@ def read_synoptic_track(ws, ep, decl, cfg, master: Master, layout=None, records=
         for field in ("HEIGHT_CANTILEVER_SUPPORT", "POLE_GAUGE_LOCATION"):
             record[field] = None
 
+        # 'Coord. X' / 'Coord. Y' son metros PT-TM06 y el campo es latitud y longitud. Lo que
+        # no se puede situar no se adivina: el perfil sale sin coordenadas, el motivo va a
+        # DESCARTADOS y lo que decia la celda se conserva en NO_MAPEADO.
+        coordinates = item.get("coordinates") or {}
+        record["LATITUDE"], record["LONGITUDE"], motivo = profile_coordinates(
+            coordinates.get("COORD_X"), coordinates.get("COORD_Y"))
+        if motivo:
+            master.discard(motivo=motivo, ep=ep, hoja=sheet, fila=number,
+                           detalle="%s: Coord. X = %s, Coord. Y = %s" % (
+                               code, squash(coordinates.get("COORD_X")) or "(vacia)",
+                               squash(coordinates.get("COORD_Y")) or "(vacia)"))
+            for field, label in zip(COORDINATE_FIELDS, COORDINATE_LABELS):
+                if not is_blank(coordinates.get(field)):
+                    master.unmapped.append({
+                        "EP": ep, "VIA": track_name, "PROFILE_ID": record["PROFILE_ID"],
+                        "COLUMNA": label, "VALOR": squash(coordinates.get(field)),
+                        "FILA_ORIGEN": number})
+            review = True
+
         for field in PROFILE_LOV_FIELDS:
             record[field] = ""
         for field in SINGLE_LOV_FIELDS:
@@ -1231,7 +1287,8 @@ SHEETS = {
                  "SECTIONING", "ANCHORAGE", "ANCHORAGE_FOUNDATION", "FOUNDATION",
                  "POLE_TYPE", "PORTAL", "RETURN_SUPPORT", "SECTIONING_FEEDING",
                  "SUPPORT_TYPE", "ASSEMBLY_CONFIGURATION", "SPAN", "HEIGHT_CANTILEVER_SUPPORT",
-                 "POLE_GAUGE_LOCATION", "RAIL_POLE_DISTANCE", "ENABLED", "REVISAR",
+                 "POLE_GAUGE_LOCATION", "RAIL_POLE_DISTANCE", "LATITUDE", "LONGITUDE",
+                 "ENABLED", "REVISAR",
                  "HOJA_ORIGEN", "FILA_ORIGEN"],
     "CANTILEVERS": ["EP", "VIA", "PROFILE_ID", "ORDEN", "SLOT", "CANTILEVER_TYPE", "STAGGER",
                     "CATENARY_HEIGHT", "CW_ELEVATION", "CW_HEIGHT", "WIND_DEFLECTION",
@@ -1268,6 +1325,13 @@ READ_ME = [
            "traiga su KP: el perfil se identifica por via, PROFILE_ID y KP, y cargado con un KP "
            "supuesto se quedaria duplicado al llegar el de verdad."),
     ("SPAN", "Vano HASTA EL PERFIL SIGUIENTE, en metros. En el origen vive en la fila intermedia."),
+    ("LATITUDE / LONGITUDE",
+     "Coordenadas del poste en grados decimales (WGS 84), con seis decimales. Solo las trae la "
+     "Linha Rubi: sus 'Coord. X' / 'Coord. Y' son metros ETRS89 / PT-TM06 y se convierten "
+     "(data/tools/geodesy.py). Una coordenada que no es un numero o que cae fuera de Portugal "
+     "continental no se adivina: el perfil sale sin coordenadas, con REVISAR=SI, el motivo en "
+     "DESCARTADOS y la celda en NO_MAPEADO. Vacias, el importador conserva las que el perfil "
+     "tuviera."),
     ("ARM_ANGLE", "Lo calcula la macro ab() del workbook. Donde el libro lo guardo como #NAME? "
                   "(recalculado sin macros) lo escribe data/tools/arm_angle.py con la misma "
                   "formula; el que la macro no puede calcular (#VALUE!) va vacio."),

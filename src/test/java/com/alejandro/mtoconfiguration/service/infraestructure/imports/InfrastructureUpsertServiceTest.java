@@ -438,6 +438,75 @@ class InfrastructureUpsertServiceTest {
         }
 
         @Test
+        @DisplayName("las coordenadas de la fila viajan con el perfil, en el alta y en la modificacion")
+        void lasCoordenadasDeLaFila() {
+            when(masterDataService.getProfileStatusByCode("DEFINITIVE")).thenReturn(new ProfileStatus());
+            when(profileService.create(any())).thenAnswer(i -> i.getArgument(0));
+            when(profileService.update(any())).thenAnswer(i -> i.getArgument(0));
+            ProfileMasterRow row = new ProfileMasterRow("RUBI", "TRACK 1", "3503CCA35", "197.86", 1,
+                    "DEFINITIVE", ProfileLovCodes.empty(), null, null, null, null,
+                    new java.math.BigDecimal("41.158144"), new java.math.BigDecimal("-8.629245"), true, 8);
+
+            service.upsertProfile(row, 1L, List.of(), false);
+
+            ArgumentCaptor<ProfileDTO> alta = ArgumentCaptor.forClass(ProfileDTO.class);
+            verify(profileService).create(alta.capture());
+            assertThat(alta.getValue().getLatitude()).isEqualByComparingTo("41.158144");
+            assertThat(alta.getValue().getLongitude()).isEqualByComparingTo("-8.629245");
+
+            // El mismo perfil, ya cargado con otras coordenadas: mandan las del maestro.
+            Profile cargado = new Profile();
+            cargado.setId(77L);
+            cargado.setLatitude(new java.math.BigDecimal("41.000000"));
+            cargado.setLongitude(new java.math.BigDecimal("-8.000000"));
+            when(profileRepository.findByTrackIdAndProfileIdIgnoreCaseAndKp(1L, "3503CCA35",
+                    new java.math.BigDecimal("197.86"))).thenReturn(Optional.of(cargado));
+
+            service.upsertProfile(row, 1L, List.of(), false);
+
+            ArgumentCaptor<ProfileDTO> modificacion = ArgumentCaptor.forClass(ProfileDTO.class);
+            verify(profileService).update(modificacion.capture());
+            assertThat(modificacion.getValue().getId()).isEqualTo(77L);
+            assertThat(modificacion.getValue().getLatitude()).isEqualByComparingTo("41.158144");
+            assertThat(modificacion.getValue().getLongitude()).isEqualByComparingTo("-8.629245");
+        }
+
+        @Test
+        @DisplayName("una fila sin coordenadas no dice nada de ellas: el perfil conserva las que tuviera")
+        void sinCoordenadasEnLaFilaSeConservanLasDelPerfil() {
+            // Los libros de los EP no traen coordenadas: si reimportar el maestro las vaciara, se
+            // perderian las que alguien puso a mano por la API.
+            when(masterDataService.getProfileStatusByCode("DEFINITIVE")).thenReturn(new ProfileStatus());
+            when(profileService.create(any())).thenAnswer(i -> i.getArgument(0));
+            when(profileService.update(any())).thenAnswer(i -> i.getArgument(0));
+            Profile cargado = new Profile();
+            cargado.setId(77L);
+            cargado.setLatitude(new java.math.BigDecimal("31.669342"));
+            cargado.setLongitude(new java.math.BigDecimal("34.574119"));
+            when(profileRepository.findByTrackIdAndProfileIdIgnoreCaseAndKp(1L, "5-1.01",
+                    new java.math.BigDecimal("5017"))).thenReturn(Optional.of(cargado));
+            ProfileMasterRow row = new ProfileMasterRow("EP9A", "TRACK 1", "5-1.01", "5017", 190,
+                    "DEFINITIVE", ProfileLovCodes.empty(), null, null, null, null, true, 361);
+
+            service.upsertProfile(row, 1L, List.of(), false);
+
+            ArgumentCaptor<ProfileDTO> modificacion = ArgumentCaptor.forClass(ProfileDTO.class);
+            verify(profileService).update(modificacion.capture());
+            assertThat(modificacion.getValue().getLatitude()).isEqualByComparingTo("31.669342");
+            assertThat(modificacion.getValue().getLongitude()).isEqualByComparingTo("34.574119");
+
+            // Y un perfil nuevo sin coordenadas en su fila nace sin ellas.
+            ProfileMasterRow nuevo = new ProfileMasterRow("EP9A", "TRACK 1", "5-1.02", "5060", 191,
+                    "DEFINITIVE", ProfileLovCodes.empty(), null, null, null, null, true, 363);
+            service.upsertProfile(nuevo, 1L, List.of(), false);
+
+            ArgumentCaptor<ProfileDTO> alta = ArgumentCaptor.forClass(ProfileDTO.class);
+            verify(profileService).create(alta.capture());
+            assertThat(alta.getValue().getLatitude()).isNull();
+            assertThat(alta.getValue().getLongitude()).isNull();
+        }
+
+        @Test
         @DisplayName("un kp que no es un numero no busca nada y entra por el alta")
         void kpIlegibleNoBusca() {
             // El validador lo rechazara con el campo señalado. Lo que no puede pasar es que

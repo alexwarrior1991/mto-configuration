@@ -14,6 +14,7 @@ data/
 │   ├── build_profile_master.py # Generador de los datos de infraestructura
 │   ├── build_sectioning_review.py # Seccionadores y aisladores desde el plano DXF (libro de revisión)
 │   ├── arm_angle.py            # La macro ab() del ángulo del brazo, sin Excel (ver «El ángulo del brazo»)
+│   ├── geodesy.py              # De las coordenadas del plano portugués (PT-TM06) a WGS 84 (ver «Las coordenadas de los postes»)
 │   ├── aliases.yml             # Tablas de mapeo — se amplía aquí, no en los scripts
 │   ├── topology.yml            # Lo que solo puede decir una persona (ver más abajo)
 │   └── tests/                  # Pruebas de las reglas de mapeo (unittest, sin dependencias)
@@ -752,7 +753,7 @@ mapear**: una hoja sin declarar o una cabecera desconocida van a `NO_RECONOCIDO`
 |---|---|
 | `LEEME` | La explicación de las columnas, dentro del propio Excel |
 | `EPS` / `STATIONS` / `TRACKS` | Lo declarado en `topology.yml`, ya resuelto |
-| `PROFILES` | Una fila por perfil: identificador, KP, las 9 LOV (con `ASSEMBLY_CONFIGURATION` desde `V21`, que solo trae RUBI) y los 4 campos técnicos |
+| `PROFILES` | Una fila por perfil: identificador, KP, las 9 LOV (con `ASSEMBLY_CONFIGURATION` desde `V21`, que solo trae RUBI), los 4 campos técnicos y, desde `V36`, `LATITUDE` y `LONGITUDE` (que solo trae RUBI: «Las coordenadas de los postes») |
 | `CANTILEVERS` | Una fila por ménsula, con su `SLOT` (1..3) y el brazo ya partido en tipo y longitud |
 | `DISCONNECTORS` / `SECTION_INSULATORS` / `SECTION_INSULATOR_SWITCHES` | El seccionamiento, copiado del libro de revisión del plano ya revisado (`data/sectioning-review.xlsx`, ver «El seccionamiento desde el plano DXF»). Sin ese fichero, cabeceras y **ninguna fila** |
 | `NO_MAPEADO` | Columnas reales del origen que hoy no tienen campo en el dominio |
@@ -1230,6 +1231,58 @@ del `Sinóptico`** (`complement` en `topology.yml`, `merge_records` en `synoptic
   de renumerar) no traen KP ni nada más: entran sin KP, con `ENABLED = NO` y `REVISAR = SI`.
 - `Implantação (m)` es la distancia carril-poste, en metros: el campo `RAIL_POLE_DISTANCE` va en
   milímetros (`1,77` → `1770`).
+- `Coord. X` y `Coord. Y` son las coordenadas del apoyo en el plano, y van a `LATITUDE` y `LONGITUDE`
+  («Las coordenadas de los postes», justo debajo).
+
+## Las coordenadas de los postes
+
+Las hojas `VIA 1` y `VIA 2` (y el `Sinóptico`, con las mismas cifras) traen dónde está cada apoyo:
+`Coord. X` y `Coord. Y`, en metros, en el sistema del plano de la obra, **ETRS89 / PT-TM06**
+(EPSG:3763): la Mercator transversa de Portugal continental, sobre el elipsoide GRS80, con origen en
+39° 40' 05,73" N, 8° 07' 59,19" O, factor de escala 1 y sin falso este ni falso norte (X crece al
+este y Y al norte desde ese punto, así que en Oporto X es negativa y Y ronda los 165 km). El dominio
+guarda grados decimales **WGS 84** (`profile.latitude` y `profile.longitude`, `V36`), que es lo que
+pinta un mapa, así que el generador las convierte y el maestro las lleva en `LATITUDE` y `LONGITUDE`
+de `PROFILES`, con seis decimales (unos once centímetros).
+
+La conversión es `tools/geodesy.py`: la inversa de la Mercator transversa por las series de Krüger
+(hasta n⁴), en Python puro, sin dependencias nuevas. ETRS89 y WGS 84 coinciden a menos de un metro en
+Europa y no hay cambio de datum que hacer. Está contrastada con `pyproj` sobre 20.000 puntos de todo
+Portugal continental (la diferencia mayor, 2 × 10⁻¹³ grados); `pyproj` no es una dependencia: cinco de
+esos puntos están fijados como esperados en `test_build_profile_master.py`, con una tolerancia de
+10⁻⁶ grados.
+
+De los 970 perfiles de RUBI, **868 llevan coordenadas** (441 de la `TRACK 1` y 427 de la `TRACK 2`).
+La vía 1 empieza en 41,158144 N, 8,629245 O (`3503CCA35`, a unos 300 m de la estación de Casa da
+Música) y acaba en 41,114347 N, 8,606817 O (`3713CCA20`, a unos 160 m de la de Santo Ovídio); el salto
+mayor entre dos apoyos seguidos con coordenadas es de 332 m. De los otros 102, seis traen una
+coordenada que no sirve (abajo) y los demás no traen ninguna en el libro: entre ellos, los 18 de las
+bretelles, cuyas hojas no tienen esas columnas.
+
+**Una coordenada que no sitúa nada no se adivina.** Si la celda no es un número, si falta una de las
+dos o si el punto cae fuera de Portugal continental (X entre −120 y 165 km, Y entre −305 y 280 km), el
+perfil sale **sin coordenadas** y con `REVISAR = SI`, el motivo va a `DESCARTADOS` con su hoja, su fila
+y lo que decía cada celda, y las dos celdas se conservan en `NO_MAPEADO`. El perfil se carga igual:
+solo le falta el sitio en el mapa. Hoy son seis, todas con la `Coord. X` mal tecleada en el libro (el
+`Sinóptico` repite el mismo valor, así que no hay de dónde corregirla):
+
+| Hoja | Fila | Apoyo | `Coord. X` | Qué le pasa |
+|---|---|---|---|---|
+| `VIA 1` | 269 | `3600CCA39` | `-422138.62` | Una cifra de más: diez veces más al oeste que sus vecinos (−42.2xx) |
+| `VIA 1` | 271 | `3600CCA41` | `-422142.13` | Lo mismo |
+| `VIA 1` | 273 | `3600CCA43` | `-422147.29` | Lo mismo |
+| `VIA 1` | 317 | `3701CCA03` | `-422163.05` | Lo mismo |
+| `VIA 2` | 183 | `3504CCA02` | `-4198153` | Sin el punto decimal (−41981,53) |
+| `VIA 2` | 735 | `3709CCA186` | `3709CCA186_` | El nombre de un apoyo en la columna de la coordenada |
+
+Se corrigen en el libro, no aquí. Como en cualquier campo, manda la hoja de la vía sobre el
+`Sinóptico`, y donde dicen otra cosa queda anotado en `DESCARTADOS` (hoy, tres celdas de dos apoyos,
+con diferencias de centímetros a dos metros).
+
+Los once libros de los EP **no traen coordenadas**: sus perfiles salen con las dos columnas vacías.
+Para el importador, una fila con las dos vacías no dice nada de las coordenadas: el perfil **conserva
+las que tuviera** (las puestas a mano por la API no se pierden al reimportar el maestro). Con las dos
+informadas, mandan las del maestro.
 
 ## Todo llega en inglés
 
@@ -1249,7 +1302,7 @@ Los códigos nuevos son 84 y todos llegan como `ORIGEN=TRACK` —el sinóptico n
 | `Tipo de Suporte` | `POLE_TYPE` | 17 nuevos: los planos `C859-A/B`, `C860-A/B`, `C863-A/B`, los perfiles `HEA 220/240/280/280 G./300`, `HEM 320`, `IPE 120`, el tubo `Ø300/Ø180/e16`, `Parafil` y `Pendulo 140` tal cual, `Marquise` → `CANOPY` |
 | `Maciços` | `FOUNDATION` (tipo `MTX`) | `M1`, `M2`, `M4`–`M7`; `Anc. Corrente` → `STANDARD ANCHOR`; `Anc. Ancoragem` → `ANCHORAGE ANCHOR`; `Anc. Ponte` → `BRIDGE ANCHOR`; `Anc. Sot.` → `UNDERGROUND ANCHOR`; `Anc. Suelo` → `GROUND ANCHOR`; `Anc. Pavi.` → `PAVEMENT ANCHOR`; `Poste parede` → `WALL POLE`; `Fixação Muro` (y `Fixaçao Muro`) → `WALL FIXING`. `MTX` es un `FoundationType` nuevo ("Metro pole foundation / fixing"): ninguna familia estructural describe estas fijaciones |
 | `Configuraciones` | `ASSEMBLY_CONFIGURATION` | Catálogo **nuevo** (`V21`, `AssemblyConfiguration`, `profile.assembly_configuration_id`): 35 referencias de plano tal cual, `C.F.1`…`C.F.28` (catenaria flexible), `C.C.1`…`C.C.6` (catenaria de ménsula) y `C. Cut&cover` (el túnel en cut & cover), con la errata `C.C,2` → `C.C.2`. La revisión 10 trae `C.F.20`, `C.F.25`, `C.F.28` y `C. Cut&cover`, y deja de usar `C.F.20.B`. Los once EPs ferroviarios no traen la columna y la dejan vacía |
-| `Lanço`, `Medição (m)`, `P.K. Abs.`, `Curve Radius (m)`, `L tubos consola`, `SUBIDA FEEDER`, `Cabos feeder longitudinais`, `Canalização`, `Caixa`, `Ocupação`, `Coord. X/Y`, y las que no son de una vía | — | `NO_MAPEADO`, con EP, vía, apoyo y fila |
+| `Lanço`, `Medição (m)`, `P.K. Abs.`, `Curve Radius (m)`, `L tubos consola`, `SUBIDA FEEDER`, `Cabos feeder longitudinais`, `Canalização`, `Caixa`, `Ocupação`, y las que no son de una vía | — | `NO_MAPEADO`, con EP, vía, apoyo y fila |
 
 Los códigos del catálogo no pasan por ninguna migración: llegan a la base al importar
 `lov-master.xlsx`, como los de cualquier workbook.
@@ -1316,10 +1369,13 @@ vía (el sufijo, la posición, la subcabecera, la columna repetida, la hoja de u
 segunda ménsula con su cabecera y en la columna gemela, la vía que sale de dos hojas (qué manda,
 qué se completa, cómo se casan los apoyos y qué queda anotado), lo ignorado
 por declaración, la fila intermedia, los hitos, las notas al pie y el fin de los datos, el KP con
-signo más, las hojas declaradas del workbook, cada tabla de traducción y que **ningún código
+signo más, las hojas declaradas del workbook, cada tabla de traducción, las coordenadas (las que
+se convierten y las tres maneras de no situar nada) y que **ningún código
 emitido lleva una grafía del origen**. Los guardianes de recuento de
 `test_build_profile_master.py` incluyen las cuatro vías, los apoyos, las ménsulas y los
-aisladores de RUBI.
+aisladores de RUBI, y sus coordenadas: cuántos perfiles las llevan por vía, que todas caen entre
+Casa da Música y Santo Ovídio sin saltos y cuáles se descartaron y por qué. La proyección tiene allí
+su propia clase (`CoordenadasDeUnPoste`), con los puntos calculados con `pyproj`.
 
 ---
 

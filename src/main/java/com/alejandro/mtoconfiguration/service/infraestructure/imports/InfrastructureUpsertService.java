@@ -36,6 +36,7 @@ import com.alejandro.mtoconfiguration.model.commons.SLovDTO;
 import com.alejandro.mtoconfiguration.model.synchronous.lov.SteadyArmTypeDTO;
 import com.alejandro.mtoconfiguration.entity.infrastructure.Disconnector;
 import com.alejandro.mtoconfiguration.entity.infrastructure.ExecutionPackage;
+import com.alejandro.mtoconfiguration.entity.infrastructure.Profile;
 import com.alejandro.mtoconfiguration.entity.infrastructure.SectionInsulator;
 import com.alejandro.mtoconfiguration.entity.infrastructure.Station;
 import com.alejandro.mtoconfiguration.entity.infrastructure.Track;
@@ -451,10 +452,10 @@ public class InfrastructureUpsertService {
         // no la abre— mapearlo revienta con LazyInitializationException, asi que las
         // 11.714 modificaciones de la segunda pasada fallaban una por una. De la mensula
         // que ya existe basta con su id, y eso es una proyeccion de escalares.
-        Optional<Long> existing = kilometricPoint(row.kp())
+        Optional<Profile> stored = kilometricPoint(row.kp())
                 .flatMap(kp -> profileRepository
-                        .findByTrackIdAndProfileIdIgnoreCaseAndKp(trackId, row.profileId(), kp))
-                .map(entity -> entity.getId());
+                        .findByTrackIdAndProfileIdIgnoreCaseAndKp(trackId, row.profileId(), kp));
+        Optional<Long> existing = stored.map(entity -> entity.getId());
 
         ProfileDTO dto = new ProfileDTO();
         dto.setProfileId(row.profileId());
@@ -465,6 +466,7 @@ public class InfrastructureUpsertService {
         dto.setHeightCantileverSupport(row.heightCantileverSupport());
         dto.setPoleGaugeLocation(row.poleGaugeLocation());
         dto.setRailPoleDistance(row.railPoleDistance());
+        applyCoordinates(dto, row, stored);
         requireResolvableCodes(row, cantilevers);
         applyLovCodes(dto, row.profileStatus(), row.lov());
         dto.setCantilevers(buildCantilevers(cantilevers,
@@ -474,6 +476,26 @@ public class InfrastructureUpsertService {
         // Un perfil NO se compara: ver la nota de sinCambios(). Su modificacion cuesta lo que
         // cuesta el perfil y sus tres mensulas, que es lo que se puede pagar por fila.
         return write(existing, dto, profileService::create, profileService::update, false, dryRun);
+    }
+
+    /**
+     * Las coordenadas del poste (V36). Si la fila las trae, son las suyas (una sola, o una fuera de
+     * rango, la rechaza {@code ProfileValidator} con su campo). Si no trae ninguna —la celda vacia, o
+     * un maestro sin las columnas—, la fila <b>no dice nada</b> de ellas y el perfil conserva las que
+     * tuviera: los cuadernos de los EP no las traen, asi que se ponen a mano desde las aplicaciones, y
+     * sin esto cada reimportacion del maestro las borraria. Son dos columnas de la fila ya leida
+     * para buscar el perfil: no cuesta ninguna consulta.
+     */
+    private static void applyCoordinates(ProfileDTO dto, ProfileMasterRow row, Optional<Profile> stored) {
+        if (row.latitude() == null && row.longitude() == null) {
+            stored.ifPresent(profile -> {
+                dto.setLatitude(profile.getLatitude());
+                dto.setLongitude(profile.getLongitude());
+            });
+            return;
+        }
+        dto.setLatitude(row.latitude());
+        dto.setLongitude(row.longitude());
     }
 
     /**
