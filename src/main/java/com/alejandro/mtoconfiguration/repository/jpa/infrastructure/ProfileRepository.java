@@ -295,6 +295,52 @@ public interface ProfileRepository extends CRUDRepository<Profile>,
                         BigDecimal longitude, String poleType) {
     }
 
+    /**
+     * Lo que el fichero KML del mapa ({@code TrackMapKmlService}) dice de cada poste <b>situado</b> y
+     * el mapa no trae: su vano, su tipo de soporte, su cimentación. El mismo filtro que
+     * {@link #findForMap}, en una sentencia y solo escalares.
+     */
+    @Query("""
+            select new com.alejandro.mtoconfiguration.repository.jpa.infrastructure.ProfileRepository$ProfileMapDetail(
+                p.id, p.span, st.code, f.code)
+            from Profile p
+            join p.track t
+            left join t.executionPackage ep
+            left join p.supportType st
+            left join p.foundation f
+            where p.latitude is not null and p.longitude is not null
+              and (:executionPackageId is null or ep.id = :executionPackageId)
+              and (:allTracks = true or t.id in :trackIds)
+            """)
+    List<ProfileMapDetail> findDetailsForMap(@Param("executionPackageId") Long executionPackageId,
+                                             @Param("allTracks") boolean allTracks,
+                                             @Param("trackIds") Collection<Long> trackIds);
+
+    /** Una fila de {@link #findDetailsForMap}. */
+    record ProfileMapDetail(Long id, BigDecimal span, String supportType, String foundation) {
+    }
+
+    /** Los seccionamientos de los postes situados del mapa, uno por fila, por perfil y por código. */
+    @Query("""
+            select new com.alejandro.mtoconfiguration.repository.jpa.infrastructure.ProfileRepository$ProfileSectioningOnMap(
+                p.id, s.code)
+            from Profile p
+            join p.track t
+            left join t.executionPackage ep
+            join p.sectionings s
+            where p.latitude is not null and p.longitude is not null
+              and (:executionPackageId is null or ep.id = :executionPackageId)
+              and (:allTracks = true or t.id in :trackIds)
+            order by p.id asc, s.code asc
+            """)
+    List<ProfileSectioningOnMap> findSectioningsForMap(@Param("executionPackageId") Long executionPackageId,
+                                                       @Param("allTracks") boolean allTracks,
+                                                       @Param("trackIds") Collection<Long> trackIds);
+
+    /** Una fila de {@link #findSectioningsForMap}. */
+    record ProfileSectioningOnMap(Long profileId, String code) {
+    }
+
     /** Proyeccion de {@link #findSequenceOfTrack(Long)}. */
     interface ProfileInTrack {
         Long getId();

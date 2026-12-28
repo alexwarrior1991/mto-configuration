@@ -61,6 +61,9 @@ class TrackMapIT {
     private static final long POLE_TYPE = -3620L;
     private static final long PROFILE = -3630000L;
     private static final long ACCESS_POINT = -3640L;
+    private static final long SECTIONING = -3650L;
+    private static final long CANTILEVER_TYPE = -3651L;
+    private static final long CANTILEVER = -3660L;
 
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
@@ -74,6 +77,8 @@ class TrackMapIT {
     private JdbcTemplate jdbcTemplate;
     @Autowired
     private TrackMapService trackMapService;
+    @Autowired
+    private TrackMapKmlService trackMapKmlService;
     @Autowired
     private ProfileService profileService;
 
@@ -127,6 +132,10 @@ class TrackMapIT {
                 + "(select id::text from profile where track_id in " + tracks + ")");
         jdbcTemplate.update("delete from profile_aud where id in " + profiles);
         jdbcTemplate.update("delete from track_access_point where track_id in " + tracks);
+        jdbcTemplate.update("delete from cantilever where profile_id in " + profiles);
+        jdbcTemplate.update("delete from profile_sectioning where profile_id in " + profiles);
+        jdbcTemplate.update("delete from sectioning where id = ?", SECTIONING);
+        jdbcTemplate.update("delete from cantilever_type where id = ?", CANTILEVER_TYPE);
         jdbcTemplate.update("delete from profile where track_id in " + tracks);
         jdbcTemplate.update("delete from track where name like 'IT-MAP%'");
         jdbcTemplate.update("delete from pole_type where id = ?", POLE_TYPE);
@@ -315,6 +324,100 @@ class TrackMapIT {
             List<String> sentencias = SqlStatementRecorder.statements().stream()
                     .filter(sql -> sql.stripLeading().toLowerCase().startsWith("select")).toList();
             assertThat(sentencias).as("las vias, sus perfiles y sus accesos: %s", sentencias).hasSize(3);
+        }
+    }
+
+    @Nested
+    @DisplayName("El mapa como fichero KML")
+    class Kml {
+
+        private org.w3c.dom.Document kml(Long paquete, List<Long> vias) throws Exception {
+            var factory = javax.xml.parsers.DocumentBuilderFactory.newInstance();
+            factory.setNamespaceAware(true);
+            return factory.newDocumentBuilder().parse(
+                    new java.io.ByteArrayInputStream(trackMapKmlService.export(paquete, vias).content()));
+        }
+
+        private List<String> textos(org.w3c.dom.Node desde, String ruta) throws Exception {
+            var nodos = (org.w3c.dom.NodeList) javax.xml.xpath.XPathFactory.newInstance().newXPath()
+                    .evaluate(ruta, desde, javax.xml.xpath.XPathConstants.NODESET);
+            List<String> textos = new java.util.ArrayList<>();
+            for (int i = 0; i < nodos.getLength(); i++) {
+                textos.add(nodos.item(i).getTextContent());
+            }
+            return textos;
+        }
+
+        /** Sin espacio de nombres en la ruta: los elementos se buscan por su nombre local. */
+        private static String e(String nombre) {
+            return "*[local-name()='" + nombre + "']";
+        }
+
+        @Test
+        @DisplayName("de un paquete: sus vias situadas, sus postes vivos con coordenadas y lo que la ficha dice de cada uno")
+        void deUnPaquete() throws Exception {
+            jdbcTemplate.update("""
+                    insert into sectioning (id, code, description, enabled, create_date, create_user,
+                            version_date, version_user, version_number)
+                    values (?, 'IT-MAP-SM', 'seccionamiento', true, now(), 'test', now(), 'test', 1)
+                    """, SECTIONING);
+            jdbcTemplate.update("insert into profile_sectioning (profile_id, sectioning_id) values (?, ?)",
+                    PROFILE - 1, SECTIONING);
+            jdbcTemplate.update("""
+                    insert into cantilever_type (id, code, description, enabled, create_date, create_user,
+                            version_date, version_user, version_number)
+                    values (?, 'IT-MAP-CS', 'mensula', true, now(), 'test', now(), 'test', 1)
+                    """, CANTILEVER_TYPE);
+            cantilever(1, PROFILE - 1, CANTILEVER_TYPE, "5.300", "20", false);
+            cantilever(2, PROFILE - 1, null, "5.250", "-20", false);
+            cantilever(3, PROFILE - 1, null, "9.000", "0", true);   // borrada: no sale
+            cantilever(4, PROFILE - 2, null, "5.000", "0", false);  // de un poste sin situar: no se pide
+            jdbcTemplate.update("update profile set span = 52.5 where id = ?", PROFILE - 1);
+
+            var fichero = trackMapKmlService.export(PACKAGE, null);
+            assertThat(fichero.fileName()).isEqualTo("catenaria-it-map-ep.kml");
+            var documento = kml(PACKAGE, null);
+            String carpetas = "/" + e("kml") + "/" + e("Document") + "/" + e("Folder");
+
+            // La TRACK 2 delante de la 10, y ni la que no tiene postes situados, ni la borrada, ni la de otro paquete.
+            assertThat(textos(documento, carpetas + "/" + e("name")))
+                    .containsExactly("IT-MAP TRACK 2", "IT-MAP TRACK 10", "Accesos a via");
+            String postes = carpetas + "[1]/" + e("Folder") + "/" + e("Placemark");
+            assertThat(textos(documento, postes + "/" + e("name"))).containsExactly("P-A", "P-B", "P-C");
+            // El salto de mas de 1.500 m corta la linea: un solo tramo, de P-A a P-B.
+            assertThat(textos(documento, carpetas + "[1]/" + e("Placemark") + "//" + e("coordinates")))
+                    .containsExactly("-8.629245,41.158144,0 -8.629245,41.1586,0");
+            String dato = postes + "[1]/" + e("ExtendedData") + "/" + e("Data");
+            assertThat(textos(documento, dato + "/@name")).containsExactly("KP", "Via", "Paquete", "Tipo de poste",
+                    "Vano (m)", "Seccionamientos", "Mensulas", "Altura del hilo (m)", "Descentramiento (cm)", "Estado",
+                    "Latitud", "Longitud");
+            assertThat(textos(documento, dato + "/" + e("value"))).containsExactly("0+900", "IT-MAP TRACK 2",
+                    "IT-MAP-EP", "IT-MAP-C860", "52.5", "IT-MAP-SM", "IT-MAP-CS / -", "5.3 / 5.25", "20 / -20",
+                    "Desactivado", "41.158144", "-8.629245");
+            // Los accesos situados y vivos del paquete, tambien el de una via sin perfiles.
+            assertThat(textos(documento, carpetas + "[3]/" + e("Placemark") + "/" + e("name")))
+                    .containsExactlyInAnyOrder("IT-MAP COCHERA", "IT-MAP PN", "IT-MAP EN VIA SIN PERFILES");
+        }
+
+        @Test
+        @DisplayName("de unas vias: solo ellas; y un paquete sin ningun poste situado da un documento sin vias")
+        void porViasYVacio() throws Exception {
+            String carpetas = "/" + e("kml") + "/" + e("Document") + "/" + e("Folder");
+
+            assertThat(textos(kml(null, List.of(TRACK_10)), carpetas + "/" + e("name")))
+                    .containsExactly("IT-MAP TRACK 10", "Accesos a via");
+            assertThat(textos(kml(null, List.of(TRACK_10)),
+                    carpetas + "[1]/" + e("Folder") + "/" + e("Placemark") + "/" + e("name")))
+                    .containsExactly("Q-1", "Q-2");
+            assertThat(textos(kml(null, List.of(TRACK_WITHOUT_COORDINATES)), carpetas)).isEmpty();
+        }
+
+        private void cantilever(int n, long perfil, Long tipo, String hilo, String descentramiento, boolean borrada) {
+            jdbcTemplate.update("""
+                    insert into cantilever (id, profile_id, cantilever_type_id, cw_height, stagger, deleted,
+                            create_date, create_user, version_date, version_user, version_number)
+                    values (?, ?, ?, ?, ?, ?, now(), 'test', now(), 'test', 1)
+                    """, CANTILEVER + n, perfil, tipo, new BigDecimal(hilo), new BigDecimal(descentramiento), borrada);
         }
     }
 

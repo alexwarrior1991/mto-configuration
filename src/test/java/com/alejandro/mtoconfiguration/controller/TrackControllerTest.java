@@ -12,6 +12,7 @@ import com.alejandro.mtoconfiguration.core.exception.web.ProblemDetailFactory;
 import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.TrackDTO;
 import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.map.TrackMapDTO;
 import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.schematic.TrackSchematicDTO;
+import com.alejandro.mtoconfiguration.service.infraestructure.TrackMapKmlService;
 import com.alejandro.mtoconfiguration.service.infraestructure.TrackMapService;
 import com.alejandro.mtoconfiguration.service.infraestructure.TrackSchematicService;
 import com.alejandro.mtoconfiguration.service.infraestructure.TrackService;
@@ -44,10 +45,13 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -89,6 +93,8 @@ class TrackControllerTest {
     private TrackSchematicService trackSchematicService;
     @MockitoBean
     private TrackMapService trackMapService;
+    @MockitoBean
+    private TrackMapKmlService trackMapKmlService;
 
     private static TrackMapDTO mapa() {
         var primero = new TrackMapDTO.Pole(100L, "3503CCA35", "197.860", 41.158144, -8.629245, "C860-A", true, 0,
@@ -302,6 +308,47 @@ class TrackControllerTest {
                     .andExpect(status().isBadRequest());
             mockMvc.perform(get(TRACKS + "/map").param("executionPackageId", "EP4"))
                     .andExpect(status().isBadRequest());
+        }
+    }
+
+    @Nested
+    @DisplayName("El mapa como fichero KML")
+    class MapaKml {
+
+        @Test
+        @DisplayName("responde 200 con el fichero, su tipo y el nombre con el que se guarda")
+        void elFichero() throws Exception {
+            byte[] kml = "<kml/>".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            when(trackMapKmlService.export(4L, List.of(7L, 8L)))
+                    .thenReturn(new TrackMapKmlService.KmlFile("catenaria-ep-rubi.kml", kml));
+
+            // trackId se repite, y las vias llegan al servicio sin repetir y en orden, como al mapa.
+            mockMvc.perform(get(TRACKS + "/map/kml").param("executionPackageId", "4")
+                            .param("trackId", "8").param("trackId", "7").param("trackId", "8"))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string("Content-Type", "application/vnd.google-earth.kml+xml"))
+                    .andExpect(header().string("Content-Disposition", "attachment; filename=\"catenaria-ep-rubi.kml\""))
+                    .andExpect(content().bytes(kml));
+        }
+
+        @Test
+        @DisplayName("sin parametros es toda la obra; no es la via de id «map» ni su esquema")
+        void todo() throws Exception {
+            when(trackMapKmlService.export(null, null))
+                    .thenReturn(new TrackMapKmlService.KmlFile("catenaria.kml", new byte[]{1}));
+
+            mockMvc.perform(get(TRACKS + "/map/kml")).andExpect(status().isOk());
+
+            verify(trackMapKmlService).export(null, null);
+            verifyNoInteractions(trackService, trackSchematicService, trackMapService);
+        }
+
+        @Test
+        @DisplayName("un parametro que no es un numero es un 400, no un 500")
+        void parametroIlegible() throws Exception {
+            mockMvc.perform(get(TRACKS + "/map/kml").param("executionPackageId", "rubi"))
+                    .andExpect(status().isBadRequest());
+            verifyNoInteractions(trackMapKmlService);
         }
     }
 
