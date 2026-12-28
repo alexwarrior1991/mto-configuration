@@ -285,7 +285,7 @@ class ProfileMasterImportIT {
                 .containsExactly("31.669342 34.574119");
         assertThat(jdbcTemplate.queryForObject("select count(*) from profile where latitude is not null",
                 Long.class))
-                .as("y las de la Linha Rubi siguen todas").isEqualTo(441 + 427 + 1);
+                .as("y las de la Linha Rubi siguen todas").isEqualTo(441 + 443 + 1);
 
         SoftAssertions segundaPasada = new SoftAssertions();
         segundaPasada.assertThat(second.getCreated())
