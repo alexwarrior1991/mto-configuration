@@ -25,6 +25,7 @@ Ruta base: `/api/v1/configuration` — en los ejemplos aparece como `$BASE`.
 | `POST $BASE/{recurso}/filter` | `200` | página de Spring Data |
 | `GET $BASE/tracks/{id}/schematic` | `200` | el esquema de la vía, cacheado (§6) |
 | `GET $BASE/tracks/map` | `200` | el mapa de la catenaria: los postes con coordenadas, vía a vía, cacheado (§6) |
+| `GET $BASE/tracks/map/kml` | `200` | ese mapa como fichero KML, para Google Earth (§6) |
 | `GET $BASE/{recurso}/{id}/revisions` | `200` | el historial de cambios de la fila, paginado (§6); pide además `config-audit` |
 
 Recursos de infraestructura: `cantilevers`, `disconnectors`, `execution-packages`, `profiles`,
@@ -1177,6 +1178,33 @@ Está **cacheado** en Redis como el esquema (`normal:item`, clave
 escrituras: cualquiera de infraestructura (también los importadores y el borrado de una vía entera) y
 cualquier cambio de catálogo vacían el mapa de **todos** los filtros al confirmar la transacción.
 Montarlo cuesta tres sentencias, tenga las vías y los postes que tenga.
+
+### El mapa como fichero KML
+
+```bash
+GET "$BASE/tracks/map/kml?executionPackageId=4"         # el mismo filtro que /tracks/map
+```
+
+El mismo mapa, de la misma selección (`executionPackageId`, `trackId` repetido, o nada), como un
+documento **KML** para abrirlo en Google Earth o importarlo en Google My Maps. Con `config-read`.
+Responde `200` con `Content-Type: application/vnd.google-earth.kml+xml` y
+`Content-Disposition: attachment; filename="catenaria-<paquete>.kml"` (el nombre del paquete sin
+tildes, espacios ni símbolos; sin paquete, `catenaria.kml`). No se cachea: es una descarga.
+
+Dentro, lo que dibujan las pantallas y con sus mismos colores:
+
+- una carpeta por **vía con algún poste situado**, con su línea (un tramo por cada tirada de postes
+  que el mapa une, `joinsPrevious`) y, en «Postes», un punto por poste situado;
+- la ficha de cada poste (`ExtendedData`): KP en km+m, vía, paquete, tipo de poste, tipo de soporte,
+  cimentación, vano (m), seccionamientos, y de sus ménsulas, en su orden y separadas por ` / `, el
+  tipo, la altura del hilo (m), la del sistema (m) y el descentramiento (cm); el estado de su vía y
+  sus coordenadas. Lo que no tiene valor no se escribe;
+- una carpeta «Accesos a via» con los puntos de acceso situados: tipo, vía, KP, estado y coordenadas.
+
+Solo salen postes con coordenadas. Una selección sin ninguno es un `200` con un documento sin vías
+(las pantallas no ofrecen la descarga entonces: lo saben por `located` de `/tracks/map`). Todo texto
+va escapado. Cuesta las tres sentencias del mapa (o ninguna, si está en la caché) y tres más, de
+escalares, para la ficha.
 
 ### El historial de una fila
 

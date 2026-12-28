@@ -17,13 +17,16 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.map.TrackMapDTO;
 import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.schematic.TrackSchematicDTO;
+import com.alejandro.mtoconfiguration.service.infraestructure.TrackMapKmlService;
 import com.alejandro.mtoconfiguration.service.infraestructure.TrackMapService;
 import com.alejandro.mtoconfiguration.service.infraestructure.TrackSchematicService;
 
@@ -39,6 +42,7 @@ public class TrackController extends CRUDController<TrackDTO, Track> {
     private final TrackService trackService;
     private final TrackSchematicService trackSchematicService;
     private final TrackMapService trackMapService;
+    private final TrackMapKmlService trackMapKmlService;
 
     @Override
     public TrackService getService() {
@@ -222,5 +226,29 @@ public class TrackController extends CRUDController<TrackDTO, Track> {
             @RequestParam(name = "trackId", required = false) List<Long> trackIds
     ) {
         return ResponseEntity.ok(trackMapService.getMap(executionPackageId, TrackMapService.selection(trackIds)));
+    }
+
+    /**
+     * El mismo mapa como fichero KML, para Google Earth. Tres segmentos: no la pisa
+     * {@code /tracks/{id}} ni {@code /tracks/{id}/schematic} (el segundo es literal).
+     */
+    @GetMapping(value = "/map/kml", produces = TrackMapKmlService.CONTENT_TYPE)
+    @Operation(
+            summary = "Catenary map as a KML file",
+            description = "The catenary map of the same selection as GET /tracks/map, as a KML document for "
+                    + "Google Earth: a folder per track with its line and a placemark per located pole (with "
+                    + "its KP, types, span, sectionings and cantilevers), and the track access points."
+    )
+    @ApiResponse(responseCode = ApiConstants.CODE_200, description = ApiConstants.DESC_200)
+    public ResponseEntity<byte[]> getMapAsKml(
+            @RequestParam(name = "executionPackageId", required = false) Long executionPackageId,
+            @RequestParam(name = "trackId", required = false) List<Long> trackIds
+    ) {
+        TrackMapKmlService.KmlFile file = trackMapKmlService.export(executionPackageId,
+                TrackMapService.selection(trackIds));
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(TrackMapKmlService.CONTENT_TYPE))
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"%s\"".formatted(file.fileName()))
+                .body(file.content());
     }
 }

@@ -106,4 +106,30 @@ public interface CantileverRepository extends CRUDRepository<Cantilever>,
             order by p.id asc, c.id asc
             """)
     List<Cantilever> findForSchematic(@Param("trackId") Long trackId);
+
+    /**
+     * Las ménsulas de los postes situados del mapa ({@code TrackMapKmlService}), como escalares, por
+     * perfil y en el orden de cada uno ({@code id}). El mismo filtro que {@code ProfileRepository.findForMap}.
+     */
+    @Query("""
+            select new com.alejandro.mtoconfiguration.repository.jpa.infrastructure.CantileverRepository$CantileverOnMap(
+                p.id, ct.code, c.cwHeight, c.catenaryHeight, c.stagger)
+            from Cantilever c
+            join c.profile p
+            join p.track t
+            left join t.executionPackage ep
+            left join c.cantileverType ct
+            where p.latitude is not null and p.longitude is not null
+              and (:executionPackageId is null or ep.id = :executionPackageId)
+              and (:allTracks = true or t.id in :trackIds)
+            order by p.id asc, c.id asc
+            """)
+    List<CantileverOnMap> findForMap(@Param("executionPackageId") Long executionPackageId,
+                                     @Param("allTracks") boolean allTracks,
+                                     @Param("trackIds") java.util.Collection<Long> trackIds);
+
+    /** Una fila de {@link #findForMap}. */
+    record CantileverOnMap(Long profileId, String cantileverType, java.math.BigDecimal cwHeight,
+                           java.math.BigDecimal catenaryHeight, java.math.BigDecimal stagger) {
+    }
 }
