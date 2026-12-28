@@ -243,7 +243,8 @@ class ProfileMasterImportIT {
         }
         // Las coordenadas (V36): solo las trae la Linha Rubi, de sus 'Coord. X' / 'Coord. Y' convertidas a
         // WGS 84, y todas caen en Oporto y Vila Nova de Gaia. El primer apoyo situado de la via 1, junto
-        // a Casa da Música; lo demas del maestro, sin coordenadas.
+        // a Casa da Música; lo demas del maestro, sin coordenadas. De las 443 de la via 2, 16 no estan en
+        // el libro: las declara topology.yml, copiadas del plano (del 3703CCA36 al 3703CCA66).
         comprobaciones.assertThat(jdbcTemplate.queryForList("""
                         select ep.name || ' / ' || t.name || ': ' || count(*)
                         from profile p join track t on t.id = p.track_id
@@ -252,7 +253,7 @@ class ProfileMasterImportIT {
                         """, String.class))
                 .as("los perfiles con coordenadas, por via")
                 .containsExactly("EP RUBI Casa da Musica - Santo Ovidio / TRACK 1: 441",
-                        "EP RUBI Casa da Musica - Santo Ovidio / TRACK 2: 427");
+                        "EP RUBI Casa da Musica - Santo Ovidio / TRACK 2: 443");
         comprobaciones.assertThat(jdbcTemplate.queryForObject("""
                         select count(*) from profile
                         where latitude is not null
