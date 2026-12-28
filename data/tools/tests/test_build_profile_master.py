@@ -1022,14 +1022,41 @@ class MaestroDePerfilesGenerado(unittest.TestCase):
         self.assertEqual({p["EP"] for p in situados}, {"RUBI"})
         por_via = collections.Counter(p["VIA"] for p in situados)
         # 874 celdas con coordenadas en las hojas 'VIA 1' y 'VIA 2' (y una mas de un apoyo que
-        # solo esta en el Sinóptico): seis no situan nada y una es de una fila sin apoyo.
-        self.assertEqual(por_via, {"TRACK 1": 441, "TRACK 2": 427})
+        # solo esta en el Sinóptico): seis no situan nada y una es de una fila sin apoyo. Y
+        # dieciseis de la via 2 que el libro deja vacias y topology.yml copia del plano.
+        self.assertEqual(por_via, {"TRACK 1": 441, "TRACK 2": 443})
         # Todas en Oporto y Vila Nova de Gaia, entre Casa da Música y Santo Ovídio.
         for perfil in situados:
             self.assertTrue(41.11 < perfil["LATITUDE"] < 41.17, perfil)
             self.assertTrue(-8.64 < perfil["LONGITUDE"] < -8.60, perfil)
             self.assertEqual(round(perfil["LATITUDE"], 6), perfil["LATITUDE"])
             self.assertEqual(round(perfil["LONGITUDE"], 6), perfil["LONGITUDE"])
+
+    def test_lo_que_el_libro_no_trae_entre_arrabida_y_candal_sale_del_plano(self):
+        """Del 3703CCA36 al 3703CCA66 la hoja 'VIA 2' no trae coordenadas: las declara topology.yml."""
+        def metros(a, b):
+            return math.hypot((a["LATITUDE"] - b["LATITUDE"]) * 111_000,
+                              (a["LONGITUDE"] - b["LONGITUDE"]) * 111_000 * math.cos(math.radians(41.14)))
+
+        rubi = {p["PROFILE_ID"]: p for p in self.profiles if p["EP"] == "RUBI"}
+        via_2 = [rubi["3703CCA%02d" % numero] for numero in range(34, 70, 2)]
+        self.assertEqual([p["PROFILE_ID"] for p in via_2 if p["LATITUDE"] is None], [])
+        self.assertEqual((rubi["3703CCA36"]["LATITUDE"], rubi["3703CCA36"]["LONGITUDE"]),
+                         bpm.profile_coordinates(-41874.902, 163518.506)[:2])
+        # Seguidos, a un vano uno de otro (unos 20 m; 25 en el primero), sin saltos.
+        for anterior, siguiente in zip(via_2, via_2[1:]):
+            self.assertTrue(19 < metros(anterior, siguiente) < 26, (anterior, siguiente))
+        # Y cada uno en el sitio del apoyo de la via 1 de su mismo punto, el impar anterior.
+        for numero in range(36, 68, 2):
+            self.assertLess(metros(rubi["3703CCA%02d" % numero], rubi["3703CCA%02d" % (numero - 1)]),
+                            2.5, numero)
+
+    def test_una_coordenada_declarada_solo_rellena_un_hueco(self):
+        self.assertEqual(bpm.track_coordinates({"coordinates": {"3703CCA36": [-41874.902, 163518.506]}}, "RUBI"),
+                         {"3703CCA36": (-41874.902, 163518.506)})
+        self.assertEqual(bpm.track_coordinates({"name": "TRACK 1"}, "RUBI"), {})
+        with self.assertRaises(ValueError):
+            bpm.track_coordinates({"coordinates": {"3703CCA36": -41874.902}}, "RUBI")
 
     def test_la_linea_empieza_en_casa_da_musica_y_acaba_en_santo_ovidio(self):
         def metros(a, b):

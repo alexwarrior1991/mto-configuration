@@ -1252,10 +1252,11 @@ Portugal continental (la diferencia mayor, 2 × 10⁻¹³ grados); `pyproj` no e
 esos puntos están fijados como esperados en `test_build_profile_master.py`, con una tolerancia de
 10⁻⁶ grados.
 
-De los 970 perfiles de RUBI, **868 llevan coordenadas** (441 de la `TRACK 1` y 427 de la `TRACK 2`).
+De los 970 perfiles de RUBI, **884 llevan coordenadas** (441 de la `TRACK 1` y 443 de la `TRACK 2`:
+427 del libro y 16 del plano, abajo).
 La vía 1 empieza en 41,158144 N, 8,629245 O (`3503CCA35`, a unos 300 m de la estación de Casa da
 Música) y acaba en 41,114347 N, 8,606817 O (`3713CCA20`, a unos 160 m de la de Santo Ovídio); el salto
-mayor entre dos apoyos seguidos con coordenadas es de 332 m. De los otros 102, seis traen una
+mayor entre dos apoyos seguidos con coordenadas es de 332 m. De los otros 86, seis traen una
 coordenada que no sirve (abajo) y los demás no traen ninguna en el libro: entre ellos, los 18 de las
 bretelles, cuyas hojas no tienen esas columnas.
 
@@ -1278,6 +1279,19 @@ solo le falta el sitio en el mapa. Hoy son seis, todas con la `Coord. X` mal tec
 Se corrigen en el libro, no aquí. Como en cualquier campo, manda la hoja de la vía sobre el
 `Sinóptico`, y donde dicen otra cosa queda anotado en `DESCARTADOS` (hoy, tres celdas de dos apoyos,
 con diferencias de centímetros a dos metros).
+
+**Lo que el libro no trae y el plano sí se declara en `topology.yml`**, en `coordinates` de su vía:
+cada apoyo con su pareja `[x, y]`, en los mismos metros PT-TM06 que las celdas, y el plano del que se
+copió citado en el comentario. Solo rellena un hueco: si el libro ya dice algo de ese apoyo, o la vía
+no lo tiene, el generador se para, en vez de decidir cuál manda. Hoy son los 16 apoyos de la `TRACK 2`
+del `3703CCA36` al `3703CCA66`, entre Arrábida y Candal, que la hoja `VIA 2` y el `Sinóptico` dejan
+vacíos: comparten sitio con el apoyo de la vía 1 de su mismo punto (el `3703CCA64` tiene en el plano
+exactamente las coordenadas del `3703CCA63`, y los demás quedan a entre unos milímetros y dos
+metros del suyo). Salen de la tabla de cada apoyo en la «Planta Geral do Traçado» de catenaria,
+Arrábida - Candal (`P-PR-LH-3703-SC-DS-AYQ-111020` rev. 11 y `-111021` rev. 08). Contrastadas: los
+otros 61 apoyos de esas dos hojas tienen en el plano la coordenada del libro (mediana, 8 cm; la mayor
+diferencia, 1,35 m), y la distancia entre cada dos de los 16 seguidos es el vano del libro con 0,7 m
+de diferencia como mucho.
 
 Los once libros de los EP **no traen coordenadas**: sus perfiles salen con las dos columnas vacías.
 Para el importador, una fila con las dos vacías no dice nada de las coordenadas: el perfil **conserva
