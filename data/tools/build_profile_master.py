@@ -328,6 +328,21 @@ COORDINATE_OUT_OF_RANGE = ("coordenada fuera de Portugal continental (ETRS89 / P
                            "el perfil sale sin coordenadas")
 
 
+def track_coordinates(decl, ep):
+    """{apoyo: (x, y)} de 'coordinates' de una via de topology.yml: lo que su libro no trae.
+
+    Son metros del mismo sistema que las celdas 'Coord. X' / 'Coord. Y' (ETRS89 / PT-TM06),
+    copiados de un plano que la declaracion cita. Cada apoyo, una pareja [x, y].
+    """
+    declared = {}
+    for code, pair in (decl.get("coordinates") or {}).items():
+        if not isinstance(pair, (list, tuple)) or len(pair) != 2:
+            raise ValueError("%s / %s: 'coordinates' de %s no es una pareja [x, y]: %r" % (
+                ep, decl.get("name"), code, pair))
+        declared[squash(code)] = tuple(pair)
+    return declared
+
+
 def profile_coordinates(x, y):
     """(latitud, longitud, motivo) de las celdas 'Coord. X' y 'Coord. Y' de un apoyo.
 
@@ -995,6 +1010,7 @@ def read_synoptic_track(ws, ep, decl, cfg, master: Master, layout=None, records=
         records = synoptic_records(layout, block_name, cfg)
     track_sheet = sheet
     track_name = decl["name"]
+    declared_coordinates = track_coordinates(decl, ep)
     seen_keys, position = set(), 0
     profiles = cantilevers = 0
 
@@ -1072,6 +1088,15 @@ def read_synoptic_track(ws, ep, decl, cfg, master: Master, layout=None, records=
         # no se puede situar no se adivina: el perfil sale sin coordenadas, el motivo va a
         # DESCARTADOS y lo que decia la celda se conserva en NO_MAPEADO.
         coordinates = item.get("coordinates") or {}
+        if code in declared_coordinates:
+            # Lo que el libro no trae y el plano si (topology.yml, 'coordinates' de la via).
+            # Solo rellena un hueco: si el libro ya dice algo de ese apoyo, la declaracion
+            # sobra y se quita, en vez de decidir aqui cual de las dos manda.
+            if any(not is_blank(coordinates.get(field)) for field in COORDINATE_FIELDS):
+                raise ValueError(
+                    "%s / %s: %s tiene coordenadas en el libro y tambien en 'coordinates' de "
+                    "topology.yml; se quita de topology.yml" % (ep, track_name, code))
+            coordinates = dict(zip(COORDINATE_FIELDS, declared_coordinates.pop(code)))
         record["LATITUDE"], record["LONGITUDE"], motivo = profile_coordinates(
             coordinates.get("COORD_X"), coordinates.get("COORD_Y"))
         if motivo:
@@ -1155,6 +1180,9 @@ def read_synoptic_track(ws, ep, decl, cfg, master: Master, layout=None, records=
                 "EP": ep, "VIA": track_name, "PROFILE_ID": record["PROFILE_ID"],
                 "COLUMNA": label, "VALOR": value, "FILA_ORIGEN": row_number})
 
+    if declared_coordinates:
+        raise ValueError("%s / %s: 'coordinates' de topology.yml nombra apoyos que la via no "
+                         "tiene: %s" % (ep, track_name, ", ".join(sorted(declared_coordinates))))
     return profiles, cantilevers
 
 

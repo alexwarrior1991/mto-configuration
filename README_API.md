@@ -1129,7 +1129,7 @@ y lo que no casa con nada devuelve el mapa vacío (`profiles` y `located` a 0 y 
 
 ```json
 {
-  "profiles": 960, "located": 868,
+  "profiles": 960, "located": 884,
   "tracks": [
     { "id": 7, "name": "TRACK 1", "enabled": true,
       "executionPackageId": 4, "executionPackageName": "EP RUBI Casa da Musica - Santo Ovidio",

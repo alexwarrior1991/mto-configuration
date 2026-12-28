@@ -764,6 +764,31 @@ execution_packages:
         complement: {sheet: "Sinóptico", block: "VIA 2"}
         name: "TRACK 2"
         stations: [Casa da Música, Campo Alegre, Arrábida, Candal, Rotunda, Devesas, Soares dos Reis, Santo Ovídio]
+        # Lo que la hoja 'VIA 2' no trae y el plano si: del 3703CCA36 al 3703CCA66 la hoja (y
+        # el Sinóptico) dejan 'Coord. X' / 'Coord. Y' vacias. Son los apoyos de entre Arrábida
+        # y Candal que comparten sitio con el de la via 1 de su mismo punto (a centimetros o
+        # a un par de metros). Copiadas de la tabla de cada apoyo en la "Planta Geral do
+        # Traçado" de catenaria, Arrábida - Candal: P-PR-LH-3703-SC-DS-AYQ-111020 rev. 11
+        # (hasta el 46) y -111021 rev. 08 (desde el 48). Metros ETRS89 / PT-TM06, como las
+        # celdas del libro. Si una revision del libro las trae, se quitan de aqui (el
+        # generador se para si un apoyo las tiene en los dos sitios).
+        coordinates:
+          3703CCA36: [-41874.902, 163518.506]
+          3703CCA38: [-41853.211, 163508.519]
+          3703CCA40: [-41835.025, 163500.201]
+          3703CCA42: [-41816.792, 163492.307]
+          3703CCA44: [-41798.604, 163483.771]
+          3703CCA46: [-41780.485, 163474.222]
+          3703CCA48: [-41763.243, 163463.648]
+          3703CCA50: [-41747.058, 163452.228]
+          3703CCA52: [-41731.625, 163439.236]
+          3703CCA54: [-41716.261, 163425.661]
+          3703CCA56: [-41702.332, 163411.071]
+          3703CCA58: [-41689.584, 163395.881]
+          3703CCA60: [-41677.381, 163379.347]
+          3703CCA62: [-41665.763, 163363.327]
+          3703CCA64: [-41655.962, 163345.600]
+          3703CCA66: [-41647.286, 163327.171]
       - sheet: "Bret. 6+225"
         block: "VIA 1"
         name: "BRETELLE 6+225 TRACK 1"
