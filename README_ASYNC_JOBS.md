@@ -195,8 +195,9 @@ Prefijo propio: `ConfigurationApiPaths.BASE_PATH + "/master-data/republish"` →
 | POST | `/?entity=profile&trackId=2` | `CONFIG_IMPORT` | 202 · 400 · 429 |
 | GET | `/{jobId}` | `CONFIG_READ` | 200 · 404 |
 
-`entity`: `profile`, `disconnector`, `section-insulator`, `track-access-point` o `all` (los cuatro).
-`trackId` acota **solo** perfiles y puntos de acceso; `stationId` **solo** seccionadores y aisladores
+`entity`: `execution-package`, `station`, `track`, `profile`, `disconnector`, `section-insulator`,
+`track-access-point` o `all` (todos, en ese orden: primero los que nombran a los demás). Los paquetes, las
+estaciones y las vías van siempre enteros. `trackId` acota **solo** perfiles y puntos de acceso; `stationId` **solo** seccionadores y aisladores
 (un seccionador sin estación va sin filtro, nunca con uno); `all` no admite filtros. Cualquier otra
 combinación es un 400, igual que una selección vacía o una que supere `app.jobs.republish.max-items`.
 
@@ -594,7 +595,8 @@ tocó. En `bulk-create` no se exige.
 | `service.infraestructure.jobs.MasterDataRepublishJobService` | arranque y cierre del republicado |
 | `service.infraestructure.jobs.MasterDataRepublishJobRunner` | recorrido por páginas de ids |
 | `service.infraestructure.jobs.MasterDataRepublishBatchPublisher` | la transacción del lote: lee y publica dentro de ella |
-| `enums.jobs.MasterDataRepublishTarget` | qué se republica (`profile`/`disconnector`/`section-insulator`/`track-access-point`/`all`) |
+| `enums.jobs.MasterDataRepublishTarget` | qué se republica y por qué se acota cada tipo |
+| `service.infraestructure.jobs.MasterDataRepublishSources` | de dónde sale cada tipo: su recuento, sus páginas de ids y su lectura con el grafo de mensajería |
 | `service.infraestructure.jobs.ProfileJobFiles` | dueño del directorio de exportación: nombra, localiza, borra |
 | `service.infraestructure.imports.ProfileMasterTemplate` / `service.lov.imports.LovMasterTemplate` | la plantilla de cada importación: sus hojas, sus columnas y sus instrucciones |
 | `core.excel.ImportTemplateWriter` + `core.excel.ExcelWriter` | la plantilla como libro: la hoja de instrucciones, las cabeceras, la ayuda y los desplegables |

@@ -1,17 +1,24 @@
 package com.alejandro.mtoconfiguration.service.infraestructure.jobs;
 
+import com.alejandro.mtoconfiguration.entity.commons.CRUDEntity;
 import com.alejandro.mtoconfiguration.entity.infrastructure.Disconnector;
+import com.alejandro.mtoconfiguration.entity.infrastructure.ExecutionPackage;
 import com.alejandro.mtoconfiguration.entity.infrastructure.Profile;
 import com.alejandro.mtoconfiguration.entity.infrastructure.SectionInsulator;
+import com.alejandro.mtoconfiguration.entity.infrastructure.Station;
+import com.alejandro.mtoconfiguration.entity.infrastructure.Track;
 import com.alejandro.mtoconfiguration.entity.infrastructure.TrackAccessPoint;
 import com.alejandro.mtoconfiguration.enums.jobs.MasterDataRepublishTarget;
 import com.alejandro.mtoconfiguration.masterdata.messaging.MasterDataEventPublisher;
 import com.alejandro.mtoconfiguration.masterdata.messaging.MasterDataOperation;
 import com.alejandro.mtoconfiguration.model.synchronous.infrastructure.jobs.JobItemErrorDTO;
 import com.alejandro.mtoconfiguration.repository.jpa.infrastructure.DisconnectorRepository;
+import com.alejandro.mtoconfiguration.repository.jpa.infrastructure.ExecutionPackageRepository;
 import com.alejandro.mtoconfiguration.repository.jpa.infrastructure.ProfileRepository;
 import com.alejandro.mtoconfiguration.repository.jpa.infrastructure.SectionInsulatorRepository;
+import com.alejandro.mtoconfiguration.repository.jpa.infrastructure.StationRepository;
 import com.alejandro.mtoconfiguration.repository.jpa.infrastructure.TrackAccessPointRepository;
+import com.alejandro.mtoconfiguration.repository.jpa.infrastructure.TrackRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -58,6 +65,12 @@ class MasterDataRepublishJobRunnerTest {
     private static final UUID JOB_ID = UUID.fromString("00000000-0000-0000-0000-00000000ab12");
 
     @Mock
+    private ExecutionPackageRepository executionPackageRepository;
+    @Mock
+    private StationRepository stationRepository;
+    @Mock
+    private TrackRepository trackRepository;
+    @Mock
     private ProfileRepository profileRepository;
     @Mock
     private DisconnectorRepository disconnectorRepository;
@@ -76,9 +89,9 @@ class MasterDataRepublishJobRunnerTest {
         properties = new AsyncJobProperties();
         properties.getRepublish().setBatchSize(2);
 
-        runner = new MasterDataRepublishJobRunner(profileRepository, disconnectorRepository,
-                sectionInsulatorRepository, trackAccessPointRepository,
-                new MasterDataRepublishBatchPublisher(publisher), properties);
+        MasterDataRepublishSources sources = new MasterDataRepublishSources(executionPackageRepository, stationRepository, trackRepository,
+                profileRepository, disconnectorRepository, sectionInsulatorRepository, trackAccessPointRepository);
+        runner = new MasterDataRepublishJobRunner(sources, new MasterDataRepublishBatchPublisher(publisher), properties);
     }
 
     private ProfileJobProgress newProgress(Integer total) {
@@ -213,9 +226,21 @@ class MasterDataRepublishJobRunnerTest {
         assertThat(progress.getSuccessfulItems()).isEqualTo(1);
     }
 
+    private <T extends CRUDEntity> T withId(T entity, Long id) {
+        entity.setId(id);
+        return entity;
+    }
+
+    /** Lo que nombra a los demas va delante: al consumidor le llega el nombre de una via antes que sus perfiles. */
     @Test
-    @DisplayName("all recorre los cuatro tipos, cada uno con su repositorio")
-    void allRecorreLosCuatroTipos() {
+    @DisplayName("all recorre los siete tipos, cada uno con su repositorio y primero los que nombran a los demas")
+    void allRecorreTodosLosTipos() {
+        when(executionPackageRepository.findIdsForRepublish(any(), any(Pageable.class))).thenReturn(List.of(5L), List.of());
+        when(executionPackageRepository.findByIdForMessaging(5L)).thenReturn(Optional.of(withId(new ExecutionPackage(), 5L)));
+        when(stationRepository.findIdsForRepublish(any(), any(Pageable.class))).thenReturn(List.of(6L), List.of());
+        when(stationRepository.findByIdForMessaging(6L)).thenReturn(Optional.of(withId(new Station(), 6L)));
+        when(trackRepository.findIdsForRepublish(any(), any(Pageable.class))).thenReturn(List.of(7L), List.of());
+        when(trackRepository.findByIdForMessaging(7L)).thenReturn(Optional.of(withId(new Track(), 7L)));
         when(profileRepository.findIdsForRepublish(isNull(), any(), any(Pageable.class)))
                 .thenReturn(List.of(1L), List.of());
         when(profileRepository.findByIdForMessaging(1L)).thenReturn(Optional.of(profile(1L)));
@@ -230,14 +255,14 @@ class MasterDataRepublishJobRunnerTest {
                 .thenReturn(List.of(4L), List.of());
         when(trackAccessPointRepository.findByIdForMessaging(4L)).thenReturn(Optional.of(accessPoint(4L)));
 
-        ProfileJobProgress progress = newProgress(4);
+        ProfileJobProgress progress = newProgress(7);
         runner.run(JOB_ID, MasterDataRepublishTarget.ALL, null, null, progress);
 
-        verify(publisher).publish(any(Profile.class), eq(MasterDataOperation.UPDATED));
-        verify(publisher).publish(any(Disconnector.class), eq(MasterDataOperation.UPDATED));
-        verify(publisher).publish(any(SectionInsulator.class), eq(MasterDataOperation.UPDATED));
-        verify(publisher).publish(any(TrackAccessPoint.class), eq(MasterDataOperation.UPDATED));
-        assertThat(progress.getSuccessfulItems()).isEqualTo(4);
+        ArgumentCaptor<Object> published = ArgumentCaptor.forClass(Object.class);
+        verify(publisher, org.mockito.Mockito.times(7)).publish(published.capture(), eq(MasterDataOperation.UPDATED));
+        assertThat(published.getAllValues()).extracting(Object::getClass).containsExactly(ExecutionPackage.class, Station.class, Track.class,
+                Profile.class, Disconnector.class, SectionInsulator.class, TrackAccessPoint.class);
+        assertThat(progress.getSuccessfulItems()).isEqualTo(7);
     }
 
     @Test

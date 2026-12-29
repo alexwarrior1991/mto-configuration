@@ -3,11 +3,13 @@ package com.alejandro.mtoconfiguration.repository.jpa.infrastructure;
 import com.alejandro.mtoconfiguration.entity.infrastructure.ExecutionPackage;
 import com.alejandro.mtoconfiguration.repository.jpa.commons.CRUDRepository;
 import com.alejandro.mtoconfiguration.repository.jpa.commons.MessagingEntityGraphRepository;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -76,4 +78,8 @@ public interface ExecutionPackageRepository extends
     })
     @Query("select e from ExecutionPackage e where e.id = :id")
     Optional<ExecutionPackage> findByIdWithStationsForMessaging(@Param("id") Long id);
+
+    /** Pagina de identificadores para el republicado, por clave: cada uno se relee despues con {@link #findByIdForMessaging}. */
+    @Query("select e.id from ExecutionPackage e where e.id > :lastId order by e.id asc")
+    List<Long> findIdsForRepublish(@Param("lastId") Long lastId, Pageable pageable);
 }

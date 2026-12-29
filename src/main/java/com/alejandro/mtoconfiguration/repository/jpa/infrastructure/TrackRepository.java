@@ -3,6 +3,7 @@ package com.alejandro.mtoconfiguration.repository.jpa.infrastructure;
 import com.alejandro.mtoconfiguration.entity.infrastructure.Track;
 import com.alejandro.mtoconfiguration.repository.jpa.commons.CRUDRepository;
 import com.alejandro.mtoconfiguration.repository.jpa.commons.MessagingEntityGraphRepository;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -92,4 +93,8 @@ public interface TrackRepository extends CRUDRepository<Track>,
     /** Una fila de {@link #findForMap}. */
     record TrackOnMap(Long id, String name, Boolean enabled, Long executionPackageId, String executionPackageName) {
     }
+
+    /** Pagina de identificadores para el republicado, por clave: cada uno se relee despues con {@link #findByIdForMessaging}. */
+    @Query("select t.id from Track t where t.id > :lastId order by t.id asc")
+    List<Long> findIdsForRepublish(@Param("lastId") Long lastId, Pageable pageable);
 }

@@ -1339,8 +1339,8 @@ curl -X POST "$BASE/master-data/republish?entity=profile&trackId=2"
 curl "$BASE/master-data/republish/{jobId}"   # 200: estado y contadores
 ```
 
-`entity` es `profile`, `disconnector`, `section-insulator`, `track-access-point` o `all`; `trackId`
-acota solo perfiles y puntos de acceso, `stationId` solo seccionadores y aisladores (un seccionador sin estación sale sin filtro, nunca con
+`entity` es `execution-package`, `station`, `track`, `profile`, `disconnector`, `section-insulator`,
+`track-access-point` o `all`; los tres primeros van siempre enteros; `trackId` acota solo perfiles y puntos de acceso, `stationId` solo seccionadores y aisladores (un seccionador sin estación sale sin filtro, nunca con
 uno), y `all` no admite filtros. No produce fichero, así que aquí no hay `/file`. Repetirlo es inocuo: el consumidor lo absorbe por su upsert idempotente.
 
 Códigos de la descarga, que distinguen casos que un 404 mezclaría:

@@ -3,6 +3,7 @@ package com.alejandro.mtoconfiguration.repository.jpa.infrastructure;
 import com.alejandro.mtoconfiguration.entity.infrastructure.Station;
 import com.alejandro.mtoconfiguration.repository.jpa.commons.CRUDRepository;
 import com.alejandro.mtoconfiguration.repository.jpa.commons.MessagingEntityGraphRepository;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -76,4 +77,8 @@ public interface StationRepository extends CRUDRepository<Station>,
     })
     @Query("select s from Station s where s.id = :id")
     Optional<Station> findByIdWithSectionInsulatorsForMessaging(@Param("id") Long id);
+
+    /** Pagina de identificadores para el republicado, por clave: cada uno se relee despues con {@link #findByIdForMessaging}. */
+    @Query("select s.id from Station s where s.id > :lastId order by s.id asc")
+    List<Long> findIdsForRepublish(@Param("lastId") Long lastId, Pageable pageable);
 }
