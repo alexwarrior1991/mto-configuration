@@ -32,7 +32,8 @@ import java.util.function.Function;
  *
  * <p>El evento {@code profile} lleva de su vía el nombre, si está habilitada, sus estaciones y su
  * paquete ({@code track.executionPackageId}); los de {@code disconnector} y {@code section-insulator},
- * el nombre de su vía, el de la conectada y el de su estación. Pasar una vía a otro paquete no
+ * el nombre de su vía, el de la conectada y el de su estación, y el primero además el paquete de esa
+ * estación ({@code station.executionPackageId}). Pasar una vía a otro paquete no
  * publicaba ninguno, y {@code mto-maintenance}, que guarda el paquete de cada activo (su ámbito por
  * paquete y sus órdenes de un solo paquete salen de ahí), se quedaba con el viejo hasta un
  * republicado a mano (README_MESSAGING.md §2.4).
@@ -49,6 +50,7 @@ import java.util.function.Function;
  *       el consumidor lo deduce de la vía al recibirlos</td></tr>
  *   <tr><td>{@code enabled} o las estaciones de la vía</td><td>sus perfiles</td></tr>
  *   <tr><td>el nombre de la estación</td><td>sus seccionadores y sus aisladores</td></tr>
+ *   <tr><td>el paquete de la estación</td><td>sus seccionadores</td></tr>
  * </table>
  *
  * <p>Qué ha cambiado lo dice Hibernate ({@link EntityChangeTracker#changedProperties}): un
@@ -135,16 +137,20 @@ public class CopiedDataRepublisher {
     }
 
     private void onStationChanged(Long stationId, Set<String> changed) {
-        if (!changed.contains(NAME)) {
-            return;
+        boolean renamed = changed.contains(NAME);
+        int published = 0;
+
+        if (renamed || changed.contains(EXECUTION_PACKAGE)) {
+            published += republish(Disconnector.class, disconnectorRepository.findIdsByStationId(stationId),
+                    disconnectorRepository::findAllByIdForMessaging);
+        }
+        // El aislador siempre tiene via y no lleva el paquete de su estacion: solo su nombre.
+        if (renamed) {
+            published += republish(SectionInsulator.class, sectionInsulatorRepository.findIdsByStationId(stationId),
+                    sectionInsulatorRepository::findAllByIdForMessaging);
         }
 
-        int published = republish(Disconnector.class, disconnectorRepository.findIdsByStationId(stationId),
-                disconnectorRepository::findAllByIdForMessaging);
-        published += republish(SectionInsulator.class, sectionInsulatorRepository.findIdsByStationId(stationId),
-                sectionInsulatorRepository::findAllByIdForMessaging);
-
-        log.debug("Station {} renamed: {} dependent events republished", stationId, published);
+        log.debug("Station {} changed {}: {} dependent events republished", stationId, changed, published);
     }
 
     /**

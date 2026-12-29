@@ -189,9 +189,23 @@ class CopiedDataRepublisherTest {
 
         Station other = new Station();
         other.setId(13L);
-        updated(other, "executionPackage");
+        updated(other, "fullName");
 
         verify(disconnectorRepository, never()).findIdsByStationId(13L);
+    }
+
+    @Test
+    @DisplayName("la estacion pasa a otro paquete: sus seccionadores, que lo copian, y no sus aisladores")
+    void laEstacionCambiaDePaquete() {
+        Station station = new Station();
+        station.setId(12L);
+        when(disconnectorRepository.findIdsByStationId(12L)).thenReturn(List.of(20L));
+        when(disconnectorRepository.findAllByIdForMessaging(List.of(20L))).thenReturn(List.of(disconnector(20L)));
+
+        updated(station, "executionPackage", "versionNumber");
+
+        assertThat(published(1)).singleElement().isInstanceOf(Disconnector.class);
+        verifyNoInteractions(profileRepository, sectionInsulatorRepository);
     }
 
     @Test

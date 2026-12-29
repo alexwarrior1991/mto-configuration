@@ -54,6 +54,11 @@ public class DisconnectorMasterDataPayloadMapper implements MasterDataEntityPayl
         Map<String, Object> values = new LinkedHashMap<>();
         values.put("id", station.getId());
         values.put("name", station.getName());
+        // Un seccionador sin poste ni via solo se sabe de que paquete es por su estacion. El id sale
+        // del proxy, sin cargar el paquete.
+        values.put("executionPackageId", station.getExecutionPackage() == null
+                ? null
+                : station.getExecutionPackage().getId());
         return values;
     }
 

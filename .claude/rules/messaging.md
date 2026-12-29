@@ -45,7 +45,8 @@
   (`CopiedDataRepublisher`, README_MESSAGING.md §2.4): los perfiles de una vía con su nombre,
   `enabled`, sus estaciones o su paquete; los seccionadores y aisladores con el nombre de su vía o
   de su estación, y también, detrás de los perfiles, con el paquete de su vía (no lo llevan, pero
-  `mto-maintenance` lo recalcula al recibirlos). Solo si el dato cambió: lo dice Hibernate
+  `mto-maintenance` lo recalcula al recibirlos); y los seccionadores, con el paquete de su estación
+  (`station.executionPackageId`, lo único que sitúa a uno sin poste ni vía). Solo si el dato cambió: lo dice Hibernate
   (`core.audit.ChangedPropertiesListener` → `EntityChangeTracker.changedProperties`), nunca el DTO, y
   sin repetir lo que la escritura ya publica (`publishesItsOwnEvent`). Una clave nueva en un payload
   que copie otro dato de la vía, de la estación o del paquete añade ese dato aquí. Carga por lotes

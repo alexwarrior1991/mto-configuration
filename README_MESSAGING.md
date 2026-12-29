@@ -4,6 +4,25 @@ Este documento proporciona una guía detallada sobre la arquitectura de mensajer
 
 ---
 
+## ⚠️ El evento `disconnector` gana el paquete de su estación
+
+Un cambio, compatible hacia atrás para quien consume: **solo añade una clave**.
+
+- **La estación de un seccionador lleva su paquete**: `station.executionPackageId`, el id o `null` si
+  la estación no tiene. Hay seccionadores que solo tienen estación, sin poste ni vía (los de los
+  pórticos de una subestación, los de una cochera), y de esos el evento no decía de qué paquete son:
+  `mto-maintenance` los guardaba sin él y no salían al buscar por paquete. Solo lo gana este evento:
+  `station` sigue siendo `{id, name}` en `section-insulator` (siempre tiene vía) y en
+  `track-access-point` (ya lleva `track.executionPackageId`).
+- **Pasar una estación a otro paquete vuelve a publicar sus seccionadores** (§2.4): copian ese dato.
+
+`mto-maintenance` lo toma solo de uno sin poste ni vía: el paquete de los demás sigue siendo el de su
+poste o el de su vía (su `docs/06-messaging.md`). Los que ya estaban guardados lo reciben al
+**republicar los seccionadores una vez** (§2.5, `entity=disconnector`). `mto-production` y
+`mto-notification` no lo leen y guardan su copia del ejemplo
+(`docs/messaging/examples/master-data-disconnector-updated.json`); `mto-stock` registra el evento sin
+tratarlo.
+
 ## ⚠️ El evento `station` gana `fullName`
 
 Un cambio, compatible hacia atrás para quien consume: **solo añade una clave**.
@@ -237,7 +256,8 @@ Cambia lo que se puede esperar de una que ya estaba:
   `station` a `null`, y el `station` de la que tenía deja de listarlo en su siguiente evento).
 
 `mto-maintenance` ya guardaba la estación de un activo como opcional (`station_id` anulable) y toma
-el paquete del poste o de la vía, nunca de la estación (su `docs/06-messaging.md`). `mto-notification`
+el paquete del poste o de la vía, y de la estación solo el de uno sin poste ni vía (desde que el evento
+lo lleva, más arriba; su `docs/06-messaging.md`). `mto-notification`
 solo copia de `values` su lista blanca de escalares, en la que no está. `mto-stock` registra el evento
 sin tratarlo.
 
@@ -581,8 +601,8 @@ aguja de cada aislador, para un dato que el consumidor ya recibe entero en el ev
 
 #### Cambios en el contrato del evento `disconnector`
 
-El seccionador incorpora cinco claves nuevas (`V25`, `V26` y `V27`). **El cambio es compatible hacia
-atrás**: sólo añade claves, no renombra ni quita ninguna.
+El seccionador incorpora cinco claves nuevas (`V25`, `V26` y `V27`) y, después, una dentro de su
+estación. **El cambio es compatible hacia atrás**: sólo añade claves, no renombra ni quita ninguna.
 
 | Clave nueva | Tipo | Contenido |
 |---|---|---|
@@ -591,6 +611,7 @@ atrás**: sólo añade claves, no renombra ni quita ninguna.
 | `kp` | número o `null` | KP en **metros** de un seccionador sin poste (`V26`). `null` en uno en un poste: es el de su perfil |
 | `track` | `{ "id", "name" }` o `null` | Vía de un seccionador sin poste (`V26`). En uno en un poste, la que maniobra cuando no es la del poste, y `null` si es la del poste |
 | `connectedTrack` | `{ "id", "name" }` o `null` | La otra vía de uno que pone dos en paralelo (`V27`), con poste o sin él. Nunca es la suya (`track` si llega, y si no la de su perfil). `null` en los demás |
+| `station.executionPackageId` | número o `null` | El id del paquete de su estación. De uno sin poste ni vía es lo único que dice de qué paquete es; con poste o con vía, el suyo es el de su poste o su vía |
 
 `normallyOpen`, `driveType` y `kp` son columnas de la propia fila, así que, igual que `kp` e
 `installationType` del aislador, viajan también en la copia reducida del seccionador dentro de
@@ -608,12 +629,13 @@ esperar de él: desde `V25` el poste es opcional, y un seccionador que no está 
 viene a la vez que un `profile`; `track` sí, cuando el seccionador maniobra otra vía que la de su poste
 (un haz de vías: cuelga del poste de una y aísla otra).
 
-`station` tampoco cambia de forma (`{ "id", "name" }` o `null`), y también es opcional: un
+`station` es `{ "id", "name", "executionPackageId" }` o `null`, y también es opcional: un
 seccionador en plena vía, en una zona neutra o en una subestación no es de ninguna estación y la trae
 a `null`. La API no deja uno sin estación, sin poste y sin vía propia (400 `BUS-001` sobre
 `stationId`), así que `station`, `profile` y `track` nunca llegan los tres a `null`; uno con estación
-y sin poste sí puede llegar sin `track`. Un seccionador sin estación no sale en la copia de ningún
-`station`.
+y sin poste sí puede llegar sin `track`, y entonces su paquete es el de su estación
+(`station.executionPackageId`, que se lee del id del proxy del paquete sin cargarlo: el
+`@EntityGraph` no cambia). Un seccionador sin estación no sale en la copia de ningún `station`.
 
 #### El nombre completo de una estación
 
@@ -674,7 +696,7 @@ Tres eventos llevan datos que no son de su fila, y `mto-maintenance` no escucha 
 | Evento | Copia de la vía | Copia de la estación |
 |---|---|---|
 | `profile` | `track.name`, `track.enabled`, `track.stationIds`, `track.executionPackageId` | — (solo ids) |
-| `disconnector` | `track.name` y `connectedTrack.name` (la del poste no viaja) | `station.name` |
+| `disconnector` | `track.name` y `connectedTrack.name` (la del poste no viaja) | `station.name`, `station.executionPackageId` |
 | `section-insulator` | `track.name` y `connectedTrack.name` | `station.name` |
 
 `CopiedDataRepublisher` escucha el mismo evento de aplicación que el outbox y, tras el `UPDATED` de
@@ -688,13 +710,14 @@ ha cambiado**, en la misma transacción:
   estos dos no lleva el paquete, pero el consumidor lo deduce de la vía cuando los recibe, y tienen
   que llegar después de los perfiles;
 - `enabled` o estaciones de la vía: sus perfiles;
-- nombre de la estación: sus seccionadores y sus aisladores.
+- nombre de la estación: sus seccionadores y sus aisladores;
+- paquete de la estación: sus seccionadores.
 
 Qué ha cambiado lo dice Hibernate, no el DTO: `core.audit.ChangedPropertiesListener`, un listener
 nativo, apunta en `EntityChangeTracker` las propiedades distintas de cada `UPDATE` y las colecciones
 que se reescriben (las estaciones de una vía están en su tabla de unión). Un `PUT` que devuelve la vía
 como estaba, o que solo cambia a sus hijos, no vuelve a publicar nada; tampoco un cambio que nadie
-copia (el paquete de una estación). Vale igual para una vía o una estación modificadas dentro del
+copia (el nombre completo de una estación). Vale igual para una vía o una estación modificadas dentro del
 `PUT` de su paquete.
 
 No se publica dos veces lo que la escritura ya publica: un perfil modificado dentro del `PUT` que
@@ -749,8 +772,7 @@ todo el trabajo a un lote, pero sin bloqueo pesimista una edición confirmada en
 `INSERT` todavía puede acabar con un `sequence_number` menor que el del republicado y perder frente
 a él en la marca de agua del consumidor (§11.4). Conviene lanzarlo en una ventana sin ediciones.
 
-No hace falta republicar después de mover una vía de paquete, de renombrarla o de renombrar una
-estación: esos cambios ya vuelven a publicar lo que copia el dato (§2.4). Sí para lo que se movió
+No hace falta republicar después de mover una vía o una estación de paquete, ni de renombrarlas: esos cambios ya vuelven a publicar lo que copia el dato (§2.4). Sí para lo que se movió
 antes de que existiera eso.
 
 ### 2.6. Eventos propios: `job.finished`
