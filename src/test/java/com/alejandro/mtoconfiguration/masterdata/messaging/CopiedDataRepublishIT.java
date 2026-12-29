@@ -325,6 +325,26 @@ class CopiedDataRepublishIT {
     }
 
     @Test
+    @DisplayName("pasar la estacion a otro paquete publica sus seccionadores con el paquete nuevo, y no el aislador, que no lo lleva")
+    void moverLaEstacionDePaquete() {
+        jdbcTemplate.update("update disconnector set station_id = ? where id in (?, ?)",
+                OTHER_STATION, ON_POLE, STATION_ONLY);
+        StationDTO estacion = stationService.getById(OTHER_STATION);
+        estacion.setExecutionPackageId(OTHER_PACKAGE);
+
+        stationService.update(estacion);
+
+        assertThat(eventos()).containsExactlyInAnyOrder(
+                "station.updated#" + OTHER_STATION,
+                "disconnector.updated#" + ON_POLE,
+                "disconnector.updated#" + STATION_ONLY);
+        assertThat(values("disconnector", STATION_ONLY).at("/station/executionPackageId").asLong())
+                .isEqualTo(OTHER_PACKAGE);
+        assertThat(values("disconnector", ON_POLE).at("/station/executionPackageId").asLong())
+                .isEqualTo(OTHER_PACKAGE);
+    }
+
+    @Test
     @DisplayName("una via renombrada dentro del PUT de su paquete tambien vuelve a publicar lo suyo")
     void laViaCambiadaDentroDeSuPaquete() {
         ExecutionPackageDTO paquete = executionPackageService.getById(PACKAGE);

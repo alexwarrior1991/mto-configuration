@@ -134,6 +134,9 @@ class MasterDataPayloadContractIT {
         Map<String, Object> payload = payloadOfDetached(disconnectorRepository, ids.disconnector());
 
         assertThat(payload).containsKeys("station", "profile", "disconnectorFunction");
+        // El paquete de su estacion, por el id de su proxy: el grafo no lo trae ni hace falta.
+        assertThat(asMap(payload, "station")).containsEntry("name", "Estacion principal")
+                .containsEntry("executionPackageId", ids.executionPackage());
         // V25: el estado normal y el accionamiento, el enum por su nombre.
         assertThat(payload).containsEntry("normallyOpen", true).containsEntry("driveType", "MOTOR");
         // V26: en un poste, el KP y la via son los del perfil y los suyos van a null.
