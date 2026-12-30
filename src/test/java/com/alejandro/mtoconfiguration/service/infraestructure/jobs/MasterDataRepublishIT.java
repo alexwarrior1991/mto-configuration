@@ -31,9 +31,12 @@ import com.alejandro.mtoconfiguration.masterdata.messaging.MasterDataEventPayloa
 import com.alejandro.mtoconfiguration.masterdata.messaging.MasterDataEventPublisher;
 import com.alejandro.mtoconfiguration.masterdata.messaging.MasterDataRabbitMqNames;
 import com.alejandro.mtoconfiguration.masterdata.messaging.mapper.DisconnectorMasterDataPayloadMapper;
+import com.alejandro.mtoconfiguration.masterdata.messaging.mapper.ExecutionPackageMasterDataPayloadMapper;
 import com.alejandro.mtoconfiguration.masterdata.messaging.mapper.ProfileMasterDataPayloadMapper;
 import com.alejandro.mtoconfiguration.masterdata.messaging.mapper.SectionInsulatorMasterDataPayloadMapper;
+import com.alejandro.mtoconfiguration.masterdata.messaging.mapper.StationMasterDataPayloadMapper;
 import com.alejandro.mtoconfiguration.masterdata.messaging.mapper.TrackAccessPointMasterDataPayloadMapper;
+import com.alejandro.mtoconfiguration.masterdata.messaging.mapper.TrackMasterDataPayloadMapper;
 import com.alejandro.mtoconfiguration.repository.jpa.infrastructure.DisconnectorRepository;
 import com.alejandro.mtoconfiguration.repository.jpa.infrastructure.ProfileRepository;
 import com.alejandro.mtoconfiguration.repository.jpa.infrastructure.SectionInsulatorRepository;
@@ -92,11 +95,15 @@ import static org.assertj.core.api.Assertions.assertThat;
         MasterDataEntityIdResolver.class,
         MasterDataEventPublisher.class,
         MasterDataRepublishBatchPublisher.class,
+        MasterDataRepublishSources.class,
         MasterDataRepublishJobRunner.class,
         DisconnectorMasterDataPayloadMapper.class,
+        ExecutionPackageMasterDataPayloadMapper.class,
         ProfileMasterDataPayloadMapper.class,
         SectionInsulatorMasterDataPayloadMapper.class,
-        TrackAccessPointMasterDataPayloadMapper.class
+        StationMasterDataPayloadMapper.class,
+        TrackAccessPointMasterDataPayloadMapper.class,
+        TrackMasterDataPayloadMapper.class
 })
 class MasterDataRepublishIT {
 
@@ -218,9 +225,14 @@ class MasterDataRepublishIT {
      * reconstruye sus activos con este republicado, y uno que se quedara fuera no le llegaria nunca.
      */
     @Test
-    @DisplayName("all republica los cuatro tipos con su nombre de agregado, tambien el seccionador sin estacion")
-    void allRepublicaLosCuatroTipos() {
+    @DisplayName("all republica los siete tipos con su nombre de agregado, tambien el seccionador sin estacion")
+    void allRepublicaTodosLosTipos() {
         republish(MasterDataRepublishTarget.ALL, null, null);
+
+        assertThat(outboxOf("execution-package")).hasSize(1);
+        assertThat(outboxOf("station")).hasSize(2);
+        assertThat(outboxOf("track")).hasSize(2)
+                .allSatisfy(message -> assertThat(message.getRoutingKey()).isEqualTo("mto.master-data.track.updated"));
 
         assertThat(outboxOf("profile")).hasSize(3);
         assertThat(outboxOf("disconnector")).hasSize(3)
@@ -228,6 +240,9 @@ class MasterDataRepublishIT {
                 .contains(String.valueOf(ids.stationLessDisconnectorId()));
         assertThat(outboxOf("section-insulator")).hasSize(2);
         assertThat(outboxOf("track-access-point")).hasSize(2);
+
+        // El nombre de una via llega antes que lo que cuelga de ella: el consumidor aplica en el orden de la base.
+        assertThat(outboxOf("track").getLast().getSequenceNumber()).isLessThan(outboxOf("profile").getFirst().getSequenceNumber());
     }
 
     /**

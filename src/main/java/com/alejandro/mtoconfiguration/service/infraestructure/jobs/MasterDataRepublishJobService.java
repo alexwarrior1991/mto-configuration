@@ -9,10 +9,6 @@ import com.alejandro.mtoconfiguration.enums.jobs.JobStatus;
 import com.alejandro.mtoconfiguration.enums.jobs.JobType;
 import com.alejandro.mtoconfiguration.enums.jobs.MasterDataRepublishTarget;
 import com.alejandro.mtoconfiguration.model.commons.Alert;
-import com.alejandro.mtoconfiguration.repository.jpa.infrastructure.DisconnectorRepository;
-import com.alejandro.mtoconfiguration.repository.jpa.infrastructure.ProfileRepository;
-import com.alejandro.mtoconfiguration.repository.jpa.infrastructure.SectionInsulatorRepository;
-import com.alejandro.mtoconfiguration.repository.jpa.infrastructure.TrackAccessPointRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.task.AsyncTaskExecutor;
@@ -54,10 +50,7 @@ public class MasterDataRepublishJobService {
     private final CurrentUserService currentUserService;
     private final AsyncJobProperties properties;
     private final AsyncTaskExecutor taskExecutor;
-    private final ProfileRepository profileRepository;
-    private final DisconnectorRepository disconnectorRepository;
-    private final SectionInsulatorRepository sectionInsulatorRepository;
-    private final TrackAccessPointRepository trackAccessPointRepository;
+    private final MasterDataRepublishSources sources;
 
     public MasterDataRepublishJobService(
             AsyncJobStore store,
@@ -67,10 +60,7 @@ public class MasterDataRepublishJobService {
             CurrentUserService currentUserService,
             AsyncJobProperties properties,
             @Qualifier(AsyncConfiguration.TASK_EXECUTOR) AsyncTaskExecutor taskExecutor,
-            ProfileRepository profileRepository,
-            DisconnectorRepository disconnectorRepository,
-            SectionInsulatorRepository sectionInsulatorRepository,
-            TrackAccessPointRepository trackAccessPointRepository
+            MasterDataRepublishSources sources
     ) {
         this.store = store;
         this.heartbeat = heartbeat;
@@ -79,17 +69,13 @@ public class MasterDataRepublishJobService {
         this.currentUserService = currentUserService;
         this.properties = properties;
         this.taskExecutor = taskExecutor;
-        this.profileRepository = profileRepository;
-        this.disconnectorRepository = disconnectorRepository;
-        this.sectionInsulatorRepository = sectionInsulatorRepository;
-        this.trackAccessPointRepository = trackAccessPointRepository;
+        this.sources = sources;
     }
 
     /**
      * Encola un republicado.
      *
-     * @param entity    {@code profile}, {@code disconnector}, {@code section-insulator},
-     *                  {@code track-access-point} o {@code all}
+     * @param entity    el nombre de un {@link MasterDataRepublishTarget}
      * @param trackId   solo con {@code profile} y {@code track-access-point}
      * @param stationId solo con {@code disconnector} y {@code section-insulator}
      */
@@ -164,23 +150,18 @@ public class MasterDataRepublishJobService {
             throw new ValidationException(errors);
         }
 
-        // Un filtro que solo aplicase a una parte de lo pedido es una trampa: con all se republican
-        // los cuatro tipos enteros o no se usa all.
+        // Un filtro que solo aplicase a una parte de lo pedido es una trampa: con all se republica
+        // todo entero o no se usa all.
         if (target == MasterDataRepublishTarget.ALL && (trackId != null || stationId != null)) {
-            errors.add(Alert.ofDanger(
-                    "Con entity=all no se admiten filtros: republica los cuatro tipos enteros",
-                    "entity"));
-        }
+            errors.add(Alert.ofDanger("Con entity=all no se admiten filtros: republica todos los tipos enteros", "entity"));
+        } else {
+            if (trackId != null && target.getScope() != MasterDataRepublishTarget.Scope.TRACK) {
+                errors.add(Alert.ofDanger("El filtro por via solo aplica a los perfiles y a los puntos de acceso", "trackId"));
+            }
 
-        if (trackId != null && target != MasterDataRepublishTarget.ALL && !acceptsTrack(target)) {
-            errors.add(Alert.ofDanger(
-                    "El filtro por via solo aplica a los perfiles y a los puntos de acceso", "trackId"));
-        }
-
-        if (stationId != null && acceptsTrack(target)) {
-            errors.add(Alert.ofDanger(
-                    "El filtro por estacion solo aplica a seccionadores y aisladores de seccion",
-                    "stationId"));
+            if (stationId != null && target.getScope() != MasterDataRepublishTarget.Scope.STATION) {
+                errors.add(Alert.ofDanger("El filtro por estacion solo aplica a seccionadores y aisladores de seccion", "stationId"));
+            }
         }
 
         if (!errors.isEmpty()) {
@@ -188,12 +169,6 @@ public class MasterDataRepublishJobService {
         }
 
         return target;
-    }
-
-    /** Los que se acotan por via, no por estacion: los perfiles y los puntos de acceso. */
-    private static boolean acceptsTrack(MasterDataRepublishTarget target) {
-        return target == MasterDataRepublishTarget.PROFILE
-                || target == MasterDataRepublishTarget.TRACK_ACCESS_POINT;
     }
 
     /**
@@ -204,17 +179,9 @@ public class MasterDataRepublishJobService {
      * hacer, y que el 202 lleve ya su {@code totalItems}— por el precio de un {@code count}.</p>
      */
     private int countItems(MasterDataRepublishTarget target, Long trackId, Long stationId) {
-        long total = 0;
-
-        for (MasterDataRepublishTarget each : target.expand()) {
-            total += switch (each) {
-                case PROFILE -> profileRepository.countForRepublish(trackId);
-                case DISCONNECTOR -> disconnectorRepository.countForRepublish(stationId);
-                case SECTION_INSULATOR -> sectionInsulatorRepository.countForRepublish(stationId);
-                case TRACK_ACCESS_POINT -> trackAccessPointRepository.countForRepublish(trackId);
-                case ALL -> 0L;
-            };
-        }
+        long total = target.expand().stream()
+                .mapToLong(each -> sources.of(each).counter().count(each.filterOf(trackId, stationId)))
+                .sum();
 
         // Un trabajo que nace y muere COMPLETED sin haber hecho nada es un 202 por una peticion que
         // casi siempre es un error del cliente: una via o una estacion que no existe, o vacia.

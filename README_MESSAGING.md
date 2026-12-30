@@ -4,6 +4,17 @@ Este documento proporciona una guía detallada sobre la arquitectura de mensajer
 
 ---
 
+## ⚠️ `mto-maintenance` lee ya `execution-package`, `station` y `track`, y se pueden republicar
+
+El contrato no cambia: ningún evento gana ni pierde claves.
+
+- **`mto-maintenance` guarda el nombre** de los paquetes, las estaciones (con su `fullName`) y las vías, que
+  hasta ahora registraba sin tratar (de `track`, solo su `DELETED`), y del `profile`, además, `orderInTrack`
+  y cuántas `cantilevers` lleva. Son para su panel, su mapa y sus informes, que sin eso dirían ids.
+- **Se republican** (`entity=execution-package`, `station` o `track`, §2.5), y `all` los incluye delante de
+  los demás. **Al desplegarlo hay que republicar todo una vez** (`entity=all`): los nombres y el orden físico
+  de lo que ya existía solo llegan así.
+
 ## ⚠️ El evento `disconnector` gana el paquete de su estación
 
 Un cambio, compatible hacia atrás para quien consume: **solo añade una clave**.
@@ -752,8 +763,9 @@ Los eventos de esta sección solo nacen cuando algo pasa por la capa de servicio
 conecta a un dominio **ya poblado** no recibe nada: las filas que ya estaban nunca publicaron, y
 nadie va a volver a editarlas para provocarlo. Es lo que le pasó a `mto-maintenance`, que materializa
 perfiles, seccionadores y aisladores de sección como `catenary_asset` y nacía con la tabla vacía, y lo
-que le pasa a `mto-resources` con los puntos de acceso a la vía (`entity=track-access-point`, que
-`all` incluye).
+que le pasa a `mto-resources` con los puntos de acceso a la vía (`entity=track-access-point`) y a
+`mto-maintenance` con los nombres de los paquetes, las estaciones y las vías (`execution-package`,
+`station` y `track`). `all` los incluye todos.
 
 El republicado (`POST /api/v1/configuration/master-data/republish`, ver `README_ASYNC_JOBS.md`)
 recorre lo que hay y escribe por cada elemento el mismo evento que habría escrito una edición: misma

@@ -7,11 +7,11 @@ import java.util.stream.Collectors;
 /**
  * Que se republica en un trabajo de tipo {@link JobType#MASTER_DATA_REPUBLISH}.
  *
- * <p>Solo cuatro de las nueve entidades de datos maestros: las tres que el consumidor de
- * mantenimiento materializa como activos de catenaria y los puntos de acceso a la via, que
- * materializa {@code mto-resources}. Las otras cinco —paquete de ejecucion, estacion, via, mensula y
- * pendulo— se publican igual cuando cambian, pero ningun consumidor las necesita de golpe y
- * republicarlas seria escribir decenas de miles de filas de outbox para que alguien las ignore.</p>
+ * <p>Siete de las nueve entidades de datos maestros: los paquetes, las estaciones y las vias, de las
+ * que mantenimiento guarda el nombre; las tres que materializa como activos de catenaria; y los
+ * puntos de acceso a la via, que materializa {@code mto-resources}. Las otras dos —mensula y brazo—
+ * se publican igual cuando cambian, pero ningun consumidor las necesita de golpe y republicarlas
+ * seria escribir decenas de miles de filas de outbox para que alguien las ignore.</p>
  *
  * <p>El valor que viaja en la peticion es el <b>mismo nombre logico que lleva el evento</b>
  * ({@code @PublishMasterDataEvent}): asi quien lee la cola y quien lanza el republicado hablan el
@@ -20,25 +20,40 @@ import java.util.stream.Collectors;
  */
 public enum MasterDataRepublishTarget {
 
-    /** Perfiles. Admite acotar por via. */
-    PROFILE("profile"),
+    /** Paquetes de ejecucion: pocos, siempre todos. */
+    EXECUTION_PACKAGE("execution-package", Scope.NONE),
 
-    /** Seccionadores. Admite acotar por estacion. */
-    DISCONNECTOR("disconnector"),
+    /** Estaciones, siempre todas. */
+    STATION("station", Scope.NONE),
 
-    /** Aisladores de seccion. Admite acotar por estacion. */
-    SECTION_INSULATOR("section-insulator"),
+    /** Vias, siempre todas. */
+    TRACK("track", Scope.NONE),
 
-    /** Puntos de acceso a la via (V28). Admite acotar por via, como los perfiles. */
-    TRACK_ACCESS_POINT("track-access-point"),
+    PROFILE("profile", Scope.TRACK),
 
-    /** Los cuatro, enteros. No admite filtros: ver {@code MasterDataRepublishJobService}. */
-    ALL("all");
+    DISCONNECTOR("disconnector", Scope.STATION),
+
+    SECTION_INSULATOR("section-insulator", Scope.STATION),
+
+    /** Puntos de acceso a la via (V28). */
+    TRACK_ACCESS_POINT("track-access-point", Scope.TRACK),
+
+    /** Todos, enteros. No admite filtros: ver {@code MasterDataRepublishJobService}. */
+    ALL("all", Scope.NONE);
+
+    /** Por que se puede acotar un tipo. */
+    public enum Scope {
+        NONE,
+        TRACK,
+        STATION
+    }
 
     private final String parameter;
+    private final Scope scope;
 
-    MasterDataRepublishTarget(String parameter) {
+    MasterDataRepublishTarget(String parameter, Scope scope) {
         this.parameter = parameter;
+        this.scope = scope;
     }
 
     /** Valor tal y como viaja en el parametro {@code entity} de la peticion. */
@@ -46,10 +61,26 @@ public enum MasterDataRepublishTarget {
         return parameter;
     }
 
-    /** Tipos concretos que recorre esta seleccion, en orden estable. */
+    public Scope getScope() {
+        return scope;
+    }
+
+    /** De los dos filtros de la peticion, el que acota este tipo; nulo si no admite ninguno. */
+    public Long filterOf(Long trackId, Long stationId) {
+        return switch (scope) {
+            case TRACK -> trackId;
+            case STATION -> stationId;
+            case NONE -> null;
+        };
+    }
+
+    /**
+     * Tipos concretos que recorre esta seleccion, en orden estable: primero los que nombran a los demas (paquete,
+     * estacion y via), para que al consumidor le lleguen antes que lo que cuelga de ellos.
+     */
     public List<MasterDataRepublishTarget> expand() {
         return this == ALL
-                ? List.of(PROFILE, DISCONNECTOR, SECTION_INSULATOR, TRACK_ACCESS_POINT)
+                ? List.of(EXECUTION_PACKAGE, STATION, TRACK, PROFILE, DISCONNECTOR, SECTION_INSULATOR, TRACK_ACCESS_POINT)
                 : List.of(this);
     }
 

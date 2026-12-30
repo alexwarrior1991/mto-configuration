@@ -8,9 +8,12 @@ import com.alejandro.mtoconfiguration.enums.jobs.JobStatus;
 import com.alejandro.mtoconfiguration.enums.jobs.JobType;
 import com.alejandro.mtoconfiguration.enums.jobs.MasterDataRepublishTarget;
 import com.alejandro.mtoconfiguration.repository.jpa.infrastructure.DisconnectorRepository;
+import com.alejandro.mtoconfiguration.repository.jpa.infrastructure.ExecutionPackageRepository;
 import com.alejandro.mtoconfiguration.repository.jpa.infrastructure.ProfileRepository;
 import com.alejandro.mtoconfiguration.repository.jpa.infrastructure.SectionInsulatorRepository;
+import com.alejandro.mtoconfiguration.repository.jpa.infrastructure.StationRepository;
 import com.alejandro.mtoconfiguration.repository.jpa.infrastructure.TrackAccessPointRepository;
+import com.alejandro.mtoconfiguration.repository.jpa.infrastructure.TrackRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -24,6 +27,7 @@ import org.mockito.quality.Strictness;
 import org.springframework.core.task.support.TaskExecutorAdapter;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -58,6 +62,12 @@ class MasterDataRepublishJobServiceTest {
     @Mock
     private CurrentUserService currentUserService;
     @Mock
+    private ExecutionPackageRepository executionPackageRepository;
+    @Mock
+    private StationRepository stationRepository;
+    @Mock
+    private TrackRepository trackRepository;
+    @Mock
     private ProfileRepository profileRepository;
     @Mock
     private DisconnectorRepository disconnectorRepository;
@@ -75,6 +85,9 @@ class MasterDataRepublishJobServiceTest {
 
         when(currentUserService.getUsername()).thenReturn(Optional.of("ana"));
 
+        when(executionPackageRepository.count()).thenReturn(2L);
+        when(stationRepository.count()).thenReturn(5L);
+        when(trackRepository.count()).thenReturn(6L);
         when(profileRepository.countForRepublish(any())).thenReturn(3L);
         when(disconnectorRepository.countForRepublish(any())).thenReturn(2L);
         when(sectionInsulatorRepository.countForRepublish(any())).thenReturn(1L);
@@ -89,8 +102,8 @@ class MasterDataRepublishJobServiceTest {
         service = new MasterDataRepublishJobService(store, heartbeat,
                 new AsyncJobMetrics(new SimpleMeterRegistry()), runner, currentUserService,
                 properties, new TaskExecutorAdapter(Runnable::run),
-                profileRepository, disconnectorRepository, sectionInsulatorRepository,
-                trackAccessPointRepository);
+                new MasterDataRepublishSources(executionPackageRepository, stationRepository, trackRepository, profileRepository,
+                        disconnectorRepository, sectionInsulatorRepository, trackAccessPointRepository));
     }
 
     private AsyncJob job(JobStatus status) {
@@ -121,11 +134,23 @@ class MasterDataRepublishJobServiceTest {
     }
 
     @Test
-    @DisplayName("el total anunciado en el 202 es la suma de los cuatro recuentos con all")
+    @DisplayName("el total anunciado en el 202 es la suma de todos los recuentos con all")
     void totalDeAll() {
         service.submit("all", null, null);
 
-        verify(store).createClaimingSlot(any(), isNull(), isNull(), eq(10), any());
+        verify(store).createClaimingSlot(any(), isNull(), isNull(), eq(23), any());
+    }
+
+    @Test
+    @DisplayName("los paquetes, las estaciones y las vias se republican siempre enteros: un filtro es un 400")
+    void losQueNombranVanEnteros() {
+        assertThat(service.submit("execution-package", null, null).accepted()).isTrue();
+        verify(store).createClaimingSlot(eq(JobType.MASTER_DATA_REPUBLISH), isNull(), isNull(), eq(2), eq("ana"));
+
+        for (String entity : List.of("execution-package", "station", "track")) {
+            assertThatThrownBy(() -> service.submit(entity, 7L, null)).isInstanceOf(ValidationException.class);
+            assertThatThrownBy(() -> service.submit(entity, null, 4L)).isInstanceOf(ValidationException.class);
+        }
     }
 
     @Test
