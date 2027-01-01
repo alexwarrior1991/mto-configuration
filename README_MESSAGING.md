@@ -4,6 +4,13 @@ Este documento proporciona una guía detallada sobre la arquitectura de mensajer
 
 ---
 
+## ⚠️ `mto-production` guarda los nombres de `execution-package` y `track`
+
+El contrato no cambia: ningún evento gana ni pierde claves. `mto-production` guarda el `name` de los paquetes y de
+las vías (de `track` solo leía su `DELETED`, y `execution-package` lo ignoraba), para su panel y los ficheros que
+saca de él. **Al desplegarlo hay que republicar todo una vez** (`entity=all`, §2.5), o esos dos: el nombre de lo que
+ya existía solo llega así.
+
 ## ⚠️ `mto-maintenance` lee ya `execution-package`, `station` y `track`, y se pueden republicar
 
 El contrato no cambia: ningún evento gana ni pierde claves.
@@ -847,7 +854,7 @@ Las colas que hoy existen las declaran sus consumidores, cada uno en su reposito
 | `mto.maintenance.master-data.queue` | `mto.master-data.#` | `mto-maintenance` |
 | `mto.notification.master-data.queue` | `mto.master-data.#` | `mto-notification` |
 | `mto.resources.master-data.queue` | `mto.master-data.track-access-point.*` | `mto-resources` |
-| `mto.production.master-data.queue` | `mto.master-data.#` | `mto-production`: de `profile`, `cantilever`, `disconnector` y `section-insulator` guarda una foto de lo que hay que construir, y de `track` solo lee el `DELETED` |
+| `mto.production.master-data.queue` | `mto.master-data.#` | `mto-production`: de `profile`, `cantilever`, `disconnector` y `section-insulator` guarda una foto de lo que hay que construir; de `track`, su nombre y su `DELETED`, y de `execution-package`, su nombre |
 | `mto.notification.configuration.queue` | `mto.configuration.#` | `mto-notification` |
 
 Las cuatro colas `mto.master-data.{events,cache,audit,deleted}.queue` que este servicio declaraba
