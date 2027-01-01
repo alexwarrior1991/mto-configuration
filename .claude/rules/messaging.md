@@ -3,7 +3,7 @@
 - El contrato de los eventos de `mto.master-data.exchange` es de este repositorio, y lo consumen
   `mto-stock`, `mto-maintenance`, `mto-notification`, desde `V28` (los puntos de acceso a la vía),
   `mto-resources`, y `mto-production` (el control de producción de la obra: lee `profile`, `cantilever`,
-  `disconnector`, `section-insulator` y el `DELETED` de `track`). Solo se **añaden** claves: renombrar o quitar una clave, un nombre de entidad o una
+  `disconnector`, `section-insulator`, el `DELETED` de `track` y los nombres de `track` y de `execution-package`). Solo se **añaden** claves: renombrar o quitar una clave, un nombre de entidad o una
   clave de enrutado rompe a los consumidores. `mto-maintenance` lee además el nombre de `execution-package`,
   `station` y `track` (su panel, su mapa y sus informes); por eso los tres se republican
   (`MasterDataRepublishTarget`; de dónde sale cada tipo, `MasterDataRepublishSources`). Cada cambio se documenta en README_MESSAGING.md (§2.4,
